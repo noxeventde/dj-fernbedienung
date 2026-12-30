@@ -42,6 +42,10 @@ jobs:
           for i in $(seq 40); do [ -e /tmp/bereit ] && break; sleep 0.25; done
           curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/tap/playL
           curl -sf -X POST -H "X-Key: $K" -d '{"value":0,"ms":500}' http://127.0.0.1:8765/api/fade/cross
+          for i in 1 2 3 4; do curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/step/gainL/up; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/step/gainL/up)" = 409
+          curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/step/gainL/down
+          curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/tap/pauseR
           wait $T
           # Zweiter Doppelklick darf nicht stören
           open "probe/DJ Fernbedienung.app"; sleep 2

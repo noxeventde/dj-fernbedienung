@@ -26,6 +26,6 @@ guard found else { print("FEHLER: Gerät nicht gefunden"); exit(1) }
 FileManager.default.createFile(atPath: "/tmp/bereit", contents: nil)
 RunLoop.main.run(until: Date().addingTimeInterval(8))
 print("Empfangen:", got.count, got.prefix(3), got.suffix(3))
-let ok = got.contains([0x90, 46, 127]) && got.contains([0x80, 46, 0]) && got.contains([0xB0, 20, 0])
+let ok = got.contains([0x90, 46, 127]) && got.contains([0x80, 46, 0]) && got.contains([0xB0, 20, 0]) && got.contains([0xB0, 23, 65]) && got.contains([0xB0, 23, 63]) && got.contains([0x90, 53, 127])
 print(ok ? "OK" : "FEHLER: Signale fehlen")
 exit(ok ? 0 : 1)

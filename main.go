@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version  = "1.1"
+	version  = "1.2"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
@@ -50,10 +50,19 @@ var notes = map[string]byte{
 // Regler (Control Change), gleiche Regel: Nummern nie ändern.
 var ccs = map[string]byte{"cross": 20, "volL": 21, "volR": 22}
 
+// Lauter und leiser in kleinen Schritten (Serato: Gain, „Relative Binary Offset“, 64 = keine Änderung).
+var steps = map[string]byte{"gainL": 23, "gainR": 24}
+
+const (
+	maxUp     = 4               // so viele Schritte lauter sind am Stück erlaubt
+	stepReset = 3 * time.Minute // danach zählt die Begrenzung neu
+)
+
 func known(id string) bool {
 	_, a := notes[id]
 	_, b := ccs[id]
-	return a || b
+	_, c := steps[id]
+	return a || b || c
 }
 
 type config struct {
@@ -70,6 +79,49 @@ type server struct {
 	midiErr   string
 	lastPhone time.Time
 	faders    map[string]*fader
+	gain      map[string]*gainPos
+}
+
+type gainPos struct {
+	net  int
+	last time.Time
+}
+
+// Eine Stufe lauter oder leiser. 409 heißt: Obergrenze erreicht.
+func (s *server) step(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	cc, ok := steps[id]
+	dir := r.PathValue("dir")
+	if !ok || (dir != "up" && dir != "down") {
+		http.Error(w, "unbekannt", 404)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.midi == nil {
+		http.Error(w, s.midiErr, 503)
+		return
+	}
+	g := s.gain[id]
+	if g == nil || time.Since(g.last) > stepReset {
+		g = &gainPos{}
+		s.gain[id] = g
+	}
+	d, v := 1, byte(65)
+	if dir == "down" {
+		d, v = -1, 63
+	}
+	if g.net+d > maxUp {
+		http.Error(w, "Obergrenze", 409)
+		return
+	}
+	if err := s.midi.send(0xB0, cc, v); err != nil {
+		http.Error(w, err.Error(), 503)
+		return
+	}
+	// Leiser senkt die Grenze nicht unter null, sonst wäre danach zu viel Lauter möglich.
+	g.net, g.last = max(0, g.net+d), time.Now()
+	w.WriteHeader(204)
 }
 
 // Regler fahren weich zum Ziel, damit es keine Lautstärkesprünge gibt.
@@ -200,7 +252,7 @@ func fail(msg string) {
 }
 
 func serve() {
-	s := &server{dir: dataDir(), faders: map[string]*fader{
+	s := &server{dir: dataDir(), gain: map[string]*gainPos{}, faders: map[string]*fader{
 		"cross": {cur: 64, target: 64, sent: 64},
 		"volL":  {cur: 127, target: 127, sent: 127}, "volR": {cur: 127, target: 127, sent: 127},
 	}}
@@ -231,6 +283,7 @@ func serve() {
 	mux.HandleFunc("GET /api/state", s.auth(s.state))
 	mux.HandleFunc("POST /api/tap/{id}", s.auth(s.tap))
 	mux.HandleFunc("POST /api/fade/{id}", s.auth(s.fade))
+	mux.HandleFunc("POST /api/step/{id}/{dir}", s.auth(s.step))
 	mux.HandleFunc("POST /api/teach/{id}", s.auth(s.teach))
 	mux.HandleFunc("POST /api/config/{id}", s.auth(s.setConfig))
 
@@ -336,6 +389,12 @@ func (s *server) tap(w http.ResponseWriter, r *http.Request) {
 	if err := s.midi.send(0x80, n, 0); err != nil {
 		http.Error(w, err.Error(), 503)
 		return
+	}
+	// Neues Lied, neue Lautstärke: Begrenzung zurücksetzen.
+	if id := r.PathValue("id"); id == "loadL" || id == "loadR" {
+		s.mu.Lock()
+		delete(s.gain, "gain"+id[4:])
+		s.mu.Unlock()
 	}
 	w.WriteHeader(204)
 }
