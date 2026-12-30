@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version  = "1.3"
+	version  = "1.4"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
@@ -50,18 +50,19 @@ var notes = map[string]byte{
 // Regler (Control Change), gleiche Regel: Nummern nie ändern.
 var ccs = map[string]byte{"cross": 20, "volL": 21, "volR": 22}
 
-// Lauter und leiser in kleinen Schritten (Serato: Gain, „Relative Binary Offset“, 64 = keine Änderung).
-var steps = map[string]byte{"gainL": 23, "gainR": 24}
+// Lautstärke je Deck (Serato: Gain, „Relative Binary Offset“, 64 = keine Änderung).
+var gainCC = map[string]byte{"gainL": 23, "gainR": 24}
 
 const (
-	maxUp     = 4               // so viele Schritte lauter sind am Stück erlaubt
-	stepReset = 3 * time.Minute // danach zählt die Begrenzung neu
+	gainMax  = 20 // so viele Schritte hat der Gain-Regler von ganz leise bis ganz laut
+	gainMid  = gainMax / 2
+	gainOver = 4 // am Anschlag etwas weiter drehen, damit ganz leise und ganz laut sicher erreicht werden
 )
 
 func known(id string) bool {
 	_, a := notes[id]
 	_, b := ccs[id]
-	_, c := steps[id]
+	_, c := gainCC[id]
 	return a || b || c
 }
 
@@ -84,45 +85,65 @@ type server struct {
 	typing    sync.Mutex
 }
 
-type gainPos struct {
-	net  int
-	last time.Time
+// Serato stellt die Lautstärke beim Laden selbst ein (Auto-Gain) und meldet sie nicht zurück.
+// Deshalb wird nur verschoben: Die Mitte steht für die Einstellung von Serato, Sprünge gibt es nicht.
+type gainPos struct{ cur, target int }
+
+func (s *server) runGain() {
+	for range time.Tick(20 * time.Millisecond) {
+		s.mu.Lock()
+		for id, g := range s.gain {
+			d, v := 0, byte(64)
+			if g.target > g.cur {
+				d, v = 1, 65
+			} else if g.target < g.cur {
+				d, v = -1, 63
+			}
+			if d != 0 && s.midi != nil && s.midi.send(0xB0, gainCC[id], v) == nil {
+				g.cur += d
+			}
+		}
+		s.mu.Unlock()
+	}
 }
 
-// Eine Stufe lauter oder leiser. 409 heißt: Obergrenze erreicht.
-func (s *server) step(w http.ResponseWriter, r *http.Request) {
+func (s *server) resetGain(side string) {
+	s.mu.Lock()
+	s.gain["gain"+side] = &gainPos{gainMid, gainMid}
+	s.mu.Unlock()
+}
+
+func (s *server) setGain(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	cc, ok := steps[id]
-	dir := r.PathValue("dir")
-	if !ok || (dir != "up" && dir != "down") {
+	var in struct {
+		Value int `json:"value"`
+	}
+	if _, ok := gainCC[id]; !ok {
 		http.Error(w, "unbekannt", 404)
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if json.NewDecoder(io.LimitReader(r.Body, 200)).Decode(&in) != nil {
+		http.Error(w, "ungültig", 400)
+		return
+	}
 	if s.midi == nil {
 		http.Error(w, s.midiErr, 503)
 		return
 	}
+	v := min(gainMax, max(0, in.Value))
+	s.mu.Lock()
 	g := s.gain[id]
-	if g == nil || time.Since(g.last) > stepReset {
-		g = &gainPos{}
-		s.gain[id] = g
+	// Vom Anschlag zurück: der echte Regler steht dort am Ende, nicht darüber hinaus.
+	g.cur = min(gainMax, max(0, g.cur))
+	switch v {
+	case 0:
+		g.target = -gainOver
+	case gainMax:
+		g.target = gainMax + gainOver
+	default:
+		g.target = v
 	}
-	d, v := 1, byte(65)
-	if dir == "down" {
-		d, v = -1, 63
-	}
-	if g.net+d > maxUp {
-		http.Error(w, "Obergrenze", 409)
-		return
-	}
-	if err := s.midi.send(0xB0, cc, v); err != nil {
-		http.Error(w, err.Error(), 503)
-		return
-	}
-	// Leiser senkt die Grenze nicht unter null, sonst wäre danach zu viel Lauter möglich.
-	g.net, g.last = max(0, g.net+d), time.Now()
+	s.mu.Unlock()
 	w.WriteHeader(204)
 }
 
@@ -254,7 +275,7 @@ func fail(msg string) {
 }
 
 func serve() {
-	s := &server{dir: dataDir(), lib: library{dir: seratoDir()}, gain: map[string]*gainPos{}, faders: map[string]*fader{
+	s := &server{dir: dataDir(), lib: library{dir: seratoDir()}, gain: map[string]*gainPos{"gainL": {gainMid, gainMid}, "gainR": {gainMid, gainMid}}, faders: map[string]*fader{
 		"cross": {cur: 64, target: 64, sent: 64},
 		"volL":  {cur: 127, target: 127, sent: 127}, "volR": {cur: 127, target: 127, sent: 127},
 	}}
@@ -270,6 +291,7 @@ func serve() {
 	}
 
 	go s.runFaders()
+	go s.runGain()
 	if _, err := os.Stat(filepath.Join(s.lib.dir, "database V2")); err == nil {
 		go askAccess()
 	}
@@ -284,19 +306,41 @@ func serve() {
 		go func() { time.Sleep(200 * time.Millisecond); os.Exit(0) }()
 	}))
 	// Seite enthält nichts Geheimes; jede Aktion prüft den Schlüssel.
-	mux.HandleFunc("GET /h/{token}", func(w http.ResponseWriter, r *http.Request) { page(w, phoneHTML) })
+	mux.HandleFunc("GET /h/{token}", func(w http.ResponseWriter, r *http.Request) { page(w, s.phonePage()) })
 	mux.HandleFunc("GET /api/state", s.auth(s.state))
 	mux.HandleFunc("POST /api/tap/{id}", s.auth(s.tap))
 	mux.HandleFunc("POST /api/fade/{id}", s.auth(s.fade))
 	mux.HandleFunc("GET /api/search", s.auth(s.search))
 	mux.HandleFunc("GET /api/crates", s.auth(s.listCrates))
 	mux.HandleFunc("POST /api/song/{id}/{side}", s.auth(s.loadSong))
-	mux.HandleFunc("POST /api/step/{id}/{dir}", s.auth(s.step))
+	mux.HandleFunc("POST /api/gain/{id}", s.auth(s.setGain))
 	mux.HandleFunc("POST /api/teach/{id}", s.auth(s.teach))
 	mux.HandleFunc("POST /api/config/{id}", s.auth(s.setConfig))
 
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 10 * time.Minute}
 	log.Fatal(srv.Serve(ln))
+}
+
+// Eine Datei „seite.html“ in Musik/DJ Fernbedienung ersetzt die eingebaute Handy-Seite.
+// So lässt sich die Oberfläche ändern, ohne das Programm neu zu installieren.
+func pageFile() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Music", appName, "seite.html")
+}
+
+func (s *server) phonePage() []byte {
+	if b, err := os.ReadFile(pageFile()); err == nil && strings.Contains(string(b), "DJ Fernbedienung") {
+		return b
+	}
+	return phoneHTML
+}
+
+// Ändert sich, sobald das Handy die Seite neu laden soll.
+func pageVersion() string {
+	if st, err := os.Stat(pageFile()); err == nil {
+		return fmt.Sprintf("%s-%d", version, st.ModTime().Unix())
+	}
+	return version
 }
 
 func page(w http.ResponseWriter, b []byte) {
@@ -372,11 +416,14 @@ func reply(w http.ResponseWriter, v any) {
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := map[string]int{}
+	v, gain := map[string]int{}, map[string]int{}
+	for id, x := range s.gain {
+		gain[id] = min(gainMax, max(0, x.target))
+	}
 	for id, f := range s.faders {
 		v[id] = int(f.target + .5)
 	}
-	reply(w, map[string]any{"version": version, "midi": s.midi != nil, "values": v, "ready": s.cfg.Ready, "names": s.cfg.Names})
+	reply(w, map[string]any{"version": pageVersion(), "gain": gain, "midi": s.midi != nil, "values": v, "ready": s.cfg.Ready, "names": s.cfg.Names})
 }
 
 func (s *server) tap(w http.ResponseWriter, r *http.Request) {
@@ -398,11 +445,8 @@ func (s *server) tap(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 503)
 		return
 	}
-	// Neues Lied, neue Lautstärke: Begrenzung zurücksetzen.
 	if id := r.PathValue("id"); id == "loadL" || id == "loadR" {
-		s.mu.Lock()
-		delete(s.gain, "gain"+id[4:])
-		s.mu.Unlock()
+		s.resetGain(id[4:])
 	}
 	w.WriteHeader(204)
 }

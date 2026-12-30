@@ -299,8 +299,6 @@ func (s *server) loadSong(w http.ResponseWriter, r *http.Request) {
 	}
 	time.Sleep(50 * time.Millisecond)
 	s.midi.send(0x80, n, 0)
-	s.mu.Lock()
-	delete(s.gain, "gain"+side)
-	s.mu.Unlock()
+	s.resetGain(side)
 	w.WriteHeader(204)
 }
