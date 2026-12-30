@@ -110,7 +110,8 @@ input[type=text]{font:inherit;font-size:18px;width:100%;min-height:52px;border-r
 .auto{flex:none;display:flex;align-items:center;gap:6px;background:var(--ink);color:#fff;border-radius:16px;margin:8px 0 0;padding:7px 7px 7px 13px;min-height:60px}
 .auto div{flex:1;min-width:0}.auto strong,.auto small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.auto strong{font-size:15px;line-height:20px}.auto small{font-size:14px;line-height:19px;color:#d5dcd8}
 .auto button{flex:none;min-height:46px;border-radius:12px;background:#ffffff24;color:#fff;font-weight:600;font-size:14px;padding:4px 11px}.auto button:active{background:#ffffff47}.auto button:disabled{opacity:.5}
-.auto[hidden],.typing .auto{display:none}
+.tabs{display:flex;gap:4px;background:#dfe4e0;border-radius:14px;padding:4px;margin:0 0 8px;position:sticky;top:0;z-index:2}.tabs button{flex:1;min-height:44px;border-radius:11px;background:none;font-weight:600;font-size:15px;color:var(--mute)}.tabs [aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.auto button[hidden]{display:none}.auto[hidden],.typing .auto{display:none}
 .start{background:var(--soft);border-radius:16px;padding:11px;margin:0 0 8px}.start strong{display:block;font-size:17px;line-height:22px;overflow-wrap:anywhere}.start small{display:block;color:var(--mute);font-size:14px;line-height:19px;margin:1px 0 9px}
 .start .pair{gap:8px}.start .wide{width:100%}.start button{min-height:48px;border-radius:13px;background:var(--go);color:#fff;font-weight:600;font-size:16px;padding:6px 4px}.start button:active{background:var(--ink)}.start button:disabled{opacity:.55}
 .extra{flex:none;max-height:32%;overflow-y:auto}
@@ -201,8 +202,8 @@ function syncDecks(){
  b.hidden=!(a&&a.on);
  if(a&&a.on){const nx=a.next&&a.next.title;
   document.getElementById("autoname").textContent="Autoplay läuft: "+a.name;
-  document.getElementById("autonext").textContent=a.err?AUTOERR[a.err]||"Das nächste Lied lädt nicht. Neuer Versuch läuft …":a.spot?"Spotify-Playlist":a.held?"Angehalten. Weiter mit Play":nx?"Danach: "+nx:"Nächstes Lied wird geladen …";
-  document.getElementById("autoskip").disabled=!a.spot&&(!nx||a.skip)}
+  document.getElementById("autonext").textContent=a.err?AUTOERR[a.err]||"Das nächste Lied lädt nicht. Neuer Versuch läuft …":a.spot?"Spotify spielt von allein weiter":a.held?"Angehalten. Weiter mit Play":nx?"Danach: "+nx:"Nächstes Lied wird geladen …";
+  document.getElementById("autoskip").hidden=!!a.spot;document.getElementById("autoskip").disabled=!nx||a.skip;document.getElementById("autostop").textContent=a.spot?"Anhalten":"Beenden"}
  else if(a&&a.err&&a.err!==autoSaid){autoSaid=a.err;lib.err=WHY[a.err]||WHY[503];libList()}
 }
 let autoSaid=0;
@@ -214,6 +215,17 @@ const autoBar='<section class="auto" id="auto" aria-label="Autoplay" hidden><div
 const lib={on:false,spot:[],list:null,q:"",crate:null,crates:[],songs:[],more:false,last:{},n:0,busy:false,err:""};
 async function libInit(){try{const r=await api("crates");lib.crates=r.crates;lib.count=r.count;lib.spot=r.spotify||[];lib.on=true}catch(e){lib.on=false}}
 const libBox=()=>lib.on?`<section class="lib" id="lib" aria-label="Lieder"><div class="find"><button id="libback" hidden>Zurück</button><input id="q" type="search" enterkeyhint="search" placeholder="Lied oder Interpret suchen" aria-label="Lied oder Interpret suchen" autocomplete="off" autocorrect="off" spellcheck="false"><button id="set" aria-label="Tasten einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div><div id="list" aria-live="polite"></div></section>`:"";
+const listBtn=(n,i)=>`<button class="folder" data-p="${i}">${esc(n)}</button>`,crateBtn=(c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`;
+function wirePick(box){
+ box.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{lib.list=lib.spot[b.dataset.p];lib.q=document.getElementById("q").value="";lib.err="";libList();box.scrollTop=0});
+ box.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{lib.crate=lib.crates[b.dataset.c];lib.q=document.getElementById("q").value="";lib.err="";libLoad(true)});
+}
+// Playlists und Ordner, deren Name zur Suche passt, stehen über den Liedern.
+const low=s=>s.toLowerCase().replace(/\s+/g," ");
+function libNames(){
+ const q=low(lib.q.trim());if(lib.crate||q.length<2)return"";
+ const a=lib.spot.map((n,i)=>[n,i]).filter(x=>low(x[0]).includes(q)).slice(0,4),b=lib.crates.map((c,i)=>[c,i]).filter(x=>low(x[0].name).includes(q)).slice(0,3);
+ return(a.length?'<p class="msg">Spotify-Playlists</p>'+a.map(x=>listBtn(...x)).join(""):"")+(b.length?'<p class="msg">Ordner</p>'+b.map(x=>crateBtn(...x)).join(""):"")+(a.length||b.length?'<p class="msg">Lieder</p>':"")}
 function libList(){
  const box=document.getElementById("list");if(!box)return;
  document.getElementById("libback").hidden=!lib.crate&&!lib.q&&!lib.list;
@@ -223,10 +235,12 @@ function libList(){
   on("spotgo",async()=>{const b=document.getElementById("spotgo");b.disabled=true;b.textContent="Startet …";
    try{await api("spot/open",{name:lib.list},true,30000);lib.err=""}catch(e){lib.err=e===422||e===404?"Die Playlist ließ sich nicht starten. Bitte noch einmal versuchen.":WHY[e]||"Das hat nicht geklappt. Bitte noch einmal versuchen.";online=typeof e=="number"||e.name=="AbortError"}
    await poll();libList()});return}
- if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+(lib.spot.length?`<h2>Spotify-Playlists</h2>`+lib.spot.map((n,i)=>`<button class="folder" data-p="${i}">${esc(n)}</button>`).join("")+"<h2>Ordner</h2>":"")+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
-  box.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{lib.list=lib.spot[b.dataset.p];lib.err="";libList();box.scrollTop=0});
-  box.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{lib.crate=lib.crates[b.dataset.c];lib.err="";libLoad(true)});return}
- box.innerHTML=err+(lib.crate?(lib.songs.length?`<div class="start"><strong>${esc(lib.crate.name)}</strong><small>${lib.songs.length==1?"1 Lied":lib.songs.length+" Lieder"}. Autoplay spielt den ganzen Ordner.</small><div class="pair"><button data-auto="0">Autoplay</button><button data-auto="1">Zufällig</button></div></div>`:`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`):"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
+ if(!lib.q.trim()&&!lib.crate){const sp=lib.spot.length&&lib.tab!="ordner";
+  box.innerHTML=err+(lib.spot.length?`<div class="tabs" role="tablist"><button role="tab" aria-selected="${!!sp}" data-t="spotify">Spotify-Playlists</button><button role="tab" aria-selected="${!sp}" data-t="ordner">Ordner</button></div>`:`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`)+(sp?lib.spot.map((n,i)=>listBtn(n,i)).join(""):lib.crates.map((c,i)=>crateBtn(c,i)).join(""));
+  box.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{lib.tab=b.dataset.t;libList();box.scrollTop=0});
+  wirePick(box);return}
+ box.innerHTML=err+libNames()+(lib.crate?(lib.songs.length?`<div class="start"><strong>${esc(lib.crate.name)}</strong><small>${lib.songs.length==1?"1 Lied":lib.songs.length+" Lieder"}. Autoplay spielt den ganzen Ordner.</small><div class="pair"><button data-auto="0">Autoplay</button><button data-auto="1">Zufällig</button></div></div>`:`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`):"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
+ wirePick(box);
  box.querySelectorAll("[data-auto]").forEach(b=>b.onclick=async()=>{const all=box.querySelectorAll("[data-auto]");all.forEach(x=>x.disabled=true);const ok=await autoDo("start",{crate:lib.crate.file,mix:b.dataset.auto=="1"});all.forEach(x=>x.disabled=false);if(!ok){lib.err="Autoplay ließ sich nicht starten. Bitte noch einmal versuchen.";libList()}});
  box.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>libPut(lib.songs[b.dataset.s],b.dataset.d,b));
 }
@@ -244,7 +258,7 @@ async function libPut(s,d,b){
 }
 function wireLib(){
  const i=document.getElementById("q");if(!i)return;i.value=lib.q;let t;
- i.oninput=()=>{lib.q=i.value;lib.crate=null;lib.err="";clearTimeout(t);t=setTimeout(libLoad,180)};
+ i.oninput=()=>{lib.q=i.value;lib.crate=lib.list=null;lib.err="";clearTimeout(t);t=setTimeout(libLoad,180)};
  i.onfocus=()=>{app.classList.add("typing");setTimeout(fit,60)};i.onblur=()=>{app.classList.remove("typing");setTimeout(fit,60)};
  i.onkeydown=e=>{if(e.key=="Enter")i.blur()};document.getElementById("list").onpointerdown=()=>i.blur();
  document.getElementById("libback").onclick=()=>{lib.crate=lib.list=null;lib.q=i.value="";lib.err="";libLoad(true)};
@@ -294,7 +308,7 @@ function remote(){
  const decks=`<div class="pair decks">${deck("L",1,"Links")}${deck("R",2,"Rechts")}</div>`;
  const extra=GROUPS.filter(g=>!["Play und Pause","Nächstes Lied","Gesang ein und aus"].includes(g)).map(g=>{const k=F.filter(f=>f.g==g&&st.ready[f.id]);return k.length?`<h2>${g}</h2><div class="pair">`+k.map(f=>f.cc?slider(f):`<button class="key" data-id="${f.id}"><i></i><span>${esc(label(f))}</span></button>`).join("")+"</div>":""}).join("");
  app.innerHTML=lib.on?off+decks+(extra&&`<div class="extra">${extra}</div>`)+autoBar+libBox():'<header><h1>DJ Fernbedienung</h1><button class="link" id="set">Einrichten</button></header>'+off+decks+nextSong()+extra;
- document.getElementById("set").onclick=()=>pick();on("autoskip",()=>{document.getElementById("autoskip").disabled=true;st.auto&&st.auto.spot?spotDo("next"):autoDo("next")});on("autostop",()=>st.auto&&st.auto.spot?spotDo("stop"):autoDo("stop"));
+ document.getElementById("set").onclick=()=>pick();on("autoskip",()=>{document.getElementById("autoskip").disabled=true;autoDo("next")});on("autostop",()=>st.auto&&st.auto.spot?spotDo("stop"):autoDo("stop"));
  app.classList.toggle("live",lib.on);fit();wireLib();
  app.querySelectorAll("[data-fader]").forEach(wireFader);
  app.querySelectorAll("[data-gain]").forEach(wireGain);
