@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DJ Fernbedienung"><meta name="theme-color" content="#f3f4f2">
+<title>DJ Fernbedienung</title>
+<style>
+:root{--bg:#f3f4f2;--card:#fff;--ink:#17201c;--mute:#5a655f;--line:#dfe3e0;--go:#0a7a5a;--soft:#e1f0ea;--bad:#b42318}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,Roboto,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 24px);min-height:100dvh;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;border:0;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+header{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin-bottom:8px}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}
+header h1{font-size:24px;margin:0}
+h2{font-size:15px;font-weight:600;color:var(--mute);margin:22px 2px 10px}
+.link{background:none;color:var(--go);font-weight:600;min-height:44px;padding:0 6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.key{position:relative;overflow:hidden;min-height:92px;border-radius:20px;background:var(--card);box-shadow:0 1px 2px #0000000f,0 6px 18px #0000000a;font-weight:600;font-size:19px;line-height:1.2;padding:14px;transition:transform .12s ease-out,background .25s}
+.key small{display:block;font-size:14px;font-weight:500;color:var(--mute);margin-top:4px}
+.key:active{transform:scale(.97)}
+.key.hit{background:var(--go);color:#fff;transition:none}.key.hit small{color:#fff}
+.key.fail{background:#fff1ef;color:var(--bad)}
+.key i{position:absolute;inset:0;background:var(--soft);transform:scaleX(0);transform-origin:left}
+.key.hold i{transform:scaleX(1);transition:transform .7s linear}
+.key span{position:relative;display:block}
+.fader{background:var(--card);border-radius:20px;padding:12px 14px 14px;box-shadow:0 1px 2px #0000000f,0 6px 18px #0000000a;min-width:0}
+.fader.wide{grid-column:1/-1}
+.top{display:flex;justify-content:space-between;font-weight:600}
+output{color:var(--mute);font-weight:500}
+.track{position:relative;height:52px;margin:4px 0 8px;touch-action:none;cursor:grab;border-radius:12px}
+.track:before{content:"";position:absolute;left:0;right:0;top:22px;height:8px;border-radius:4px;background:var(--line)}
+.track b{position:absolute;left:0;top:22px;height:8px;border-radius:4px;background:var(--go);display:block}
+.wide .track b{display:none}
+.track b{width:var(--p)}
+.track i{position:absolute;top:4px;left:calc((100% - 44px)*var(--k,0));width:44px;height:44px;border-radius:14px;background:var(--ink);transform:none}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;min-height:48px;border-radius:13px;background:var(--bg);font-weight:600;font-size:16px;padding:6px 4px}
+.btns button:active{background:var(--soft)}
+.off{background:#fff1ef;color:var(--bad);border-radius:14px;padding:12px 16px;margin:0 0 12px;font-size:16px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:0 0 28px}
+.bar i{display:block;height:100%;background:var(--go);border-radius:3px;transition:width .35s ease}
+.step{flex:1}
+.step p{font-size:18px;margin:0 0 14px}
+.where{background:var(--card);border-radius:18px;padding:18px;margin:18px 0}
+.where b{display:block;font-size:20px;line-height:1.25;margin-top:2px}
+.where em{font-style:normal;color:var(--mute);font-size:15px}
+.hint{color:var(--mute);font-size:16px!important}
+.do{display:block;width:100%;min-height:58px;border-radius:16px;background:var(--go);color:#fff;font-weight:600;font-size:19px;padding:14px 18px;margin-top:10px}
+.do.alt{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.do:active{opacity:.85}
+.do:disabled{opacity:.45}
+.nav{display:flex;justify-content:space-between;margin-top:8px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input[type=text]{font:inherit;font-size:18px;width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px}
+.pick{display:flex;align-items:center;gap:14px;background:var(--card);padding:14px 16px;margin:0;min-height:60px;font-weight:600;border-bottom:1px solid var(--line)}
+.pick:first-child{border-radius:18px 18px 0 0}.pick:last-child{border-radius:0 0 18px 18px;border:0}
+.pick input{width:24px;height:24px;accent-color:var(--go);margin:0;flex:none}
+.pick small{display:block;font-weight:400;color:var(--mute);font-size:15px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}.key.hold i{transition:transform .7s linear!important}}
+</style></head><body><main id="app"></main>
+<script>
+"use strict";
+const key=location.pathname.split("/").pop(),app=document.getElementById("app");
+const F=[
+ {id:"cross",g:"Überblenden",n:"Crossfader",w:"den Crossfader (waagerechter Regler zwischen den Decks)",cc:1},
+ {id:"volL",g:"Lautstärke",n:"Links",w:"den senkrechten Lautstärkeregler der linken Seite",cc:1},
+ {id:"volR",g:"Lautstärke",n:"Rechts",w:"den senkrechten Lautstärkeregler der rechten Seite",cc:1},
+ {id:"playL",g:"Play und Pause",n:"Links",w:"die Play-Taste auf der linken Seite",hold:1},
+ {id:"playR",g:"Play und Pause",n:"Rechts",w:"die Play-Taste auf der rechten Seite",hold:1},
+ {id:"listUp",g:"Nächstes Lied",n:"Liste hoch",w:"in der MIDI-Leiste: Titelliste nach oben"},
+ {id:"listDown",g:"Nächstes Lied",n:"Liste runter",w:"in der MIDI-Leiste: Titelliste nach unten"},
+ {id:"loadL",g:"Nächstes Lied",n:"Links laden",w:"in der MIDI-Leiste: Titel auf das linke Deck laden"},
+ {id:"loadR",g:"Nächstes Lied",n:"Rechts laden",w:"in der MIDI-Leiste: Titel auf das rechte Deck laden"},
+ {id:"jingle1",g:"Jingles",n:"Jingle 1",w:"das 1. Feld im Sampler",name:1},
+ {id:"jingle2",g:"Jingles",n:"Jingle 2",w:"das 2. Feld im Sampler",name:1},
+ {id:"jingle3",g:"Jingles",n:"Jingle 3",w:"das 3. Feld im Sampler",name:1},
+ {id:"jingle4",g:"Jingles",n:"Jingle 4",w:"das 4. Feld im Sampler",name:1},
+ {id:"vocalL",g:"Gesang ein und aus",n:"Links",w:"die Stems-Taste für Gesang (Vocal) auf der linken Seite"},
+ {id:"vocalR",g:"Gesang ein und aus",n:"Rechts",w:"die Stems-Taste für Gesang (Vocal) auf der rechten Seite"},
+ {id:"fxL",g:"Effekt ein und aus",n:"Links",w:"die Taste ON im linken Effektfeld"},
+ {id:"fxR",g:"Effekt ein und aus",n:"Rechts",w:"die Taste ON im rechten Effektfeld"},
+ {id:"loopL",g:"Loop ein und aus",n:"Links",w:"die Loop-Taste auf der linken Seite"},
+ {id:"loopR",g:"Loop ein und aus",n:"Rechts",w:"die Loop-Taste auf der rechten Seite"}];
+const BASIC=4;
+const MIX="Die Regler müssen in Serato auf dem Bildschirm zu sehen sein. Fehlen sie, mischt das DJ-Pult selbst. Dann bitte überspringen.";
+const HELP={"Überblenden":MIX,"Lautstärke":MIX,
+ "Play und Pause":"Am Handy muss diese Taste später kurz gehalten werden. So stoppt die Musik nicht aus Versehen.",
+ "Nächstes Lied":"Diese Felder sind sonst versteckt. Bei eingeschaltetem MIDI in Serato auf „Show MIDI Panel“ klicken, dann erscheinen sie.",
+ "Jingles":"Der Sampler muss in Serato eingeblendet und mit Sounds belegt sein.",
+ "Gesang ein und aus":"Die Stems-Ansicht muss in Serato eingeblendet sein.",
+ "Effekt ein und aus":"Das Effektfeld (FX) muss in Serato eingeblendet sein.","Loop ein und aus":""};
+const GROUPS=[...new Set(F.map(f=>f.g))];
+let st={values:{},ready:{},names:{},midi:true},online=true,view="",wiz=null;
+
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const label=f=>f.name&&st.names[f.id]||f.n;
+async function api(p,body,post){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);
+ try{const r=await fetch("/api/"+p,{method:post||body?"POST":"GET",headers:{"X-Key":key},body:body?JSON.stringify(body):undefined,signal:c.signal,cache:"no-store"});
+  if(!r.ok)throw r.status;return r.status==204?null:await r.json()}finally{clearTimeout(t)}
+}
+const teach=id=>api("teach/"+id,null,true);
+const tap=id=>api("tap/"+id,null,true);
+function banner(){let b=document.getElementById("off");if(b)b.hidden=online&&st.midi;
+ if(b)b.textContent=online?"Der Mac kann keine Signale an Serato senden. Bitte den Mac neu starten.":"Keine Verbindung zum Mac. Bitte prüfen, ob das WLAN stimmt und die Fernbedienung auf dem Mac läuft."}
+async function poll(){
+ try{const n=await api("state"),chg=JSON.stringify([n.ready,n.names])!==JSON.stringify([st.ready,st.names]);const keep=st.values;st=n;if(Date.now()-busy<6000)st.values=keep;online=true;
+  if(!view)Object.values(st.ready).some(Boolean)?remote():welcome();else if(view=="remote"&&chg)remote()}
+ catch(e){if(e===401){view="x";app.innerHTML='<div class="step"><h1>Bitte neu verbinden</h1><p>Dieser Link ist nicht mehr gültig. Bitte den QR-Code auf dem Mac noch einmal scannen.</p></div>';return}
+  online=false;if(!view){view="wait";app.innerHTML='<p id="off" class="off" role="status"></p>'}}
+ if(view=="wait"&&online){view="";return poll()}
+ banner();
+}
+const off='<p id="off" class="off" role="status" hidden></p>';
+
+/* ---------- Fernbedienung ---------- */
+const slider=f=>{const c=f.id=="cross";return `<div class="fader ${c?"wide":""}" data-fader="${f.id}"><div class="top"><span>${c?"Links":f.n}</span><span>${c?"Rechts":'<output></output>'}</span></div>
+<div class="track" role="slider" tabindex="0" aria-label="${c?"Crossfader":"Lautstärke "+f.n}" aria-valuemin="0" aria-valuemax="100"><b></b><i></i></div>
+<div class="btns">${c?'<button data-to="0">Nach links</button><button data-to="64">Mitte</button><button data-to="127">Nach rechts</button>':'<button data-by="-10">Leiser</button><button data-by="10">Lauter</button>'}</div></div>`};
+let busy=0;
+function wireFader(el){
+ const id=el.dataset.fader,cross=id=="cross",tr=el.querySelector(".track"),out=el.querySelector("output");
+ let v=st.values[id]??(cross?64:127),last=0,timer,x0,v0,anim;
+ const paint=()=>{const p=v/127*100;tr.style.setProperty("--p",p+"%");tr.style.setProperty("--k",p/100);tr.setAttribute("aria-valuenow",Math.round(p));if(out)out.textContent=Math.round(p)+" %"};
+ const send=ms=>api("fade/"+id,{value:v,ms}).catch(e=>{online=typeof e=="number";banner()});
+ const set=(n,ms)=>{busy=Date.now();cancelAnimationFrame(anim);v=Math.max(0,Math.min(127,n));st.values[id]=v;paint();clearTimeout(timer);
+  const w=50-(Date.now()-last);if(w<=0){last=Date.now();send(ms)}else timer=setTimeout(()=>{last=Date.now();send(ms)},w)};
+ // Taste: weich hinfahren, Anzeige fährt mit
+ const glide=(n,ms)=>{const a=v,t0=performance.now();set(n,ms);const z=v;const f=t=>{const k=Math.min(1,(t-t0)/ms);v=a+(z-a)*k;paint();if(k<1){busy=Date.now();anim=requestAnimationFrame(f)}else v=z};v=a;anim=requestAnimationFrame(f)};
+ // Ziehen wirkt relativ zum Finger: Antippen allein verändert nichts
+ tr.onpointerdown=e=>{tr.setPointerCapture(e.pointerId);cancelAnimationFrame(anim);x0=e.clientX;v0=v};
+ tr.onpointermove=e=>{if(x0!=null)set(v0+(e.clientX-x0)/(tr.clientWidth-44)*127,150)};
+ tr.onpointerup=tr.onpointercancel=()=>{x0=null};
+ tr.onkeydown=e=>{const d={ArrowLeft:-6,ArrowDown:-6,ArrowRight:6,ArrowUp:6}[e.key];if(d){e.preventDefault();set(v+d,150)}};
+ el.querySelectorAll("[data-to]").forEach(b=>b.onclick=()=>glide(+b.dataset.to,4000));
+ el.querySelectorAll("[data-by]").forEach(b=>b.onclick=()=>set(v+b.dataset.by*1.27,250));
+ paint();
+}
+function remote(){
+ view="remote";
+ app.innerHTML='<header><h1>DJ Fernbedienung</h1><button class="link" id="set">Einrichten</button></header>'+off+
+ GROUPS.map(g=>{const k=F.filter(f=>f.g==g&&st.ready[f.id]);return k.length?`<h2>${g}</h2><div class="pair">`+k.map(f=>f.cc?slider(f):`<button class="key" data-id="${f.id}"><i></i><span>${esc(label(f))}${f.hold?"<small>Kurz halten</small>":""}</span></button>`).join("")+"</div>":""}).join("");
+ document.getElementById("set").onclick=()=>pick();
+ app.querySelectorAll("[data-fader]").forEach(wireFader);
+ app.querySelectorAll(".key").forEach(b=>{
+  const f=F.find(x=>x.id==b.dataset.id);
+  const fire=async()=>{b.classList.remove("hold");b.classList.add("hit");
+   try{await tap(f.id);setTimeout(()=>b.classList.remove("hit"),130)}
+   catch(e){b.classList.remove("hit");b.classList.add("fail");setTimeout(()=>b.classList.remove("fail"),900);online=typeof e=="number";banner()}};
+  if(f.hold){let t;const stop=()=>{clearTimeout(t);b.classList.remove("hold")};
+   b.onpointerdown=()=>{b.classList.add("hold");t=setTimeout(fire,700)};
+   b.onpointerup=b.onpointerleave=b.onpointercancel=stop;
+   b.onkeydown=e=>{if((e.key=="Enter"||e.key==" ")&&!e.repeat)b.onpointerdown()};b.onkeyup=stop}
+  else{b.onpointerdown=e=>{if(e.button===0)fire()};b.onclick=e=>{if(e.detail===0)fire()}}
+  b.oncontextmenu=e=>e.preventDefault()});
+ banner();scrollTo(0,0);
+}
+
+/* ---------- Einrichtungsassistent ---------- */
+function screen(pct,html){view="wiz";app.innerHTML=(pct==null?"":`<div class="bar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt"><i style="width:${pct}%"></i></div>`)+off+html;banner();scrollTo(0,0)}
+const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onclick=fn};
+function welcome(){
+ screen(null,`<div class="step"><h1>Willkommen</h1><p>Mit dieser Seite lässt sich Serato vom Handy aus bedienen. Dafür wird jede Taste einmal mit Serato verbunden.</p>
+ <p>Der Assistent zeigt bei jedem Schritt, was zu tun ist. Jeder Schritt lässt sich wiederholen oder überspringen.</p>
+ <p class="hint">Bitte in Ruhe zu Hause einrichten, nicht während einer Veranstaltung.</p></div><button class="do" id="go">Einrichtung starten</button>`);
+ on("go",pick);
+}
+function pick(){
+ const any=Object.values(st.ready).some(Boolean);
+ screen(null,`<div class="step"><h1>Welche Tasten sollen eingerichtet werden?</h1><p class="hint">${any?"Bereits eingerichtete Tasten bleiben erhalten. Auswählen, was neu eingerichtet werden soll.":"Weitere Tasten lassen sich jederzeit ergänzen."}</p><div>`+
+ GROUPS.map((g,i)=>{const fs=F.filter(f=>f.g==g),r=fs.filter(f=>st.ready[f.id]).length;return `<label class="pick"><input type="checkbox" value="${i}" ${!any&&i<BASIC?"checked":""}><span>${g}<small>${r?r+" von "+fs.length+" eingerichtet":fs.length+(fs[0].cc?" Regler":" Tasten")}</small></span></label>`}).join("")+
+ `</div></div><button class="do" id="go">Weiter</button><div class="nav"><button class="link" id="back">${any?"Zur Fernbedienung":"Zurück"}</button></div>`);
+ const box=[...app.querySelectorAll("input")],go=document.getElementById("go"),upd=()=>go.disabled=!box.some(b=>b.checked);
+ box.forEach(b=>b.onchange=upd);upd();
+ on("back",()=>any?remote():welcome());
+ on("go",()=>{const g=box.filter(b=>b.checked).map(b=>GROUPS[b.value]);wiz={i:0,done:0,steps:[...PREP,...F.filter(f=>g.includes(f.g)).map(f=>({f})),...END]};show()});
+}
+const PREP=[
+ {t:"Serato starten",h:`<p>Das DJ-Pult am Mac anschließen und Serato öffnen. Die Musik bitte anhalten.</p><p class="hint">War Serato schon offen? Dann bitte einmal schließen und neu öffnen, damit es die Fernbedienung erkennt.</p>`,b:"Serato ist offen"},
+ {t:"Verbindung prüfen",h:`<p>In Serato oben rechts auf das <strong>Zahnrad (SETUP)</strong> klicken und den Bereich <strong>MIDI</strong> öffnen.</p><div class="where"><em>In der Geräteliste muss stehen:</em><b>DJ Fernbedienung</b></div><p>Den Eintrag anklicken und das Häkchen bei <strong>Enable MIDI Device</strong> setzen.</p><p class="hint">Fehlt der Eintrag? Dann Serato schließen und neu öffnen.</p><p class="hint">Gibt es dort schon eine eigene Belegung, bitte zuerst speichern. Nicht auf „New“ klicken, das löscht die aktuelle Belegung.</p>`,b:"Eintrag ist aktiviert"},
+ {t:"Zuordnung einschalten",h:`<p>Das SETUP schließen. Dann in Serato oben auf die Taste <strong>MIDI</strong> neben SETUP klicken.</p><p class="hint">Solange MIDI eingeschaltet ist, löst ein Mausklick in Serato nichts aus. Er wählt nur aus, was verbunden werden soll.</p>`,b:"MIDI ist eingeschaltet"}];
+const END=[
+ {t:"Zuordnung ausschalten",h:`<p>In Serato noch einmal oben auf <strong>MIDI</strong> klicken. Danach funktioniert die Maus wieder wie gewohnt.</p>`,b:"MIDI ist ausgeschaltet"},
+ {t:"Belegung speichern",h:`<p>In Serato wieder <strong>SETUP</strong> und den Bereich <strong>MIDI</strong> öffnen. Bei den MIDI-Presets auf <strong>Save As</strong> klicken und einen Namen vergeben:</p><div class="where"><em>Vorschlag für den Namen</em><b>Handy</b></div><p class="hint">So lässt sich die Belegung später jederzeit wieder laden.</p>`,b:"Gespeichert"}];
+const next=()=>{wiz.i++;show()};
+function show(){
+ const s=wiz.steps[wiz.i],pct=100*wiz.i/wiz.steps.length;
+ if(!s){screen(100,`<div class="step"><h1>${wiz.done?"Alles eingerichtet":"Einrichtung beendet"}</h1><p>${wiz.done?"Jetzt einen Titel laden und jede Taste einmal ausprobieren.":"Es wurde keine neue Taste verbunden."}</p>${wiz.done?'<p class="hint">Tipp: Diese Seite im Browser über „Teilen“ zum Home-Bildschirm hinzufügen. In einem anderen WLAN bitte den QR-Code auf dem Mac neu scannen.</p>':""}</div><button class="do" id="go">${Object.values(st.ready).some(Boolean)?"Zur Fernbedienung":"Zurück zur Auswahl"}</button>`);
+  on("go",()=>Object.values(st.ready).some(Boolean)?remote():pick());return}
+ const nav=`<div class="nav"><button class="link" id="back">Zurück</button>${s.f?'<button class="link" id="skip">Überspringen</button>':""}</div>`;
+ const back=()=>{if(wiz.i){wiz.i--;show()}else pick()};
+ if(!s.f){screen(pct,`<div class="step"><h1>${s.t}</h1>${s.h}</div><button class="do" id="go">${s.b}</button>${nav}`);on("go",next);on("back",back);return}
+ const f=s.f,title=f.g=="Jingles"||f.id=="cross"||f.g=="Nächstes Lied"?f.n:f.g+": "+f.n;
+ screen(pct,`<div class="step"><h1>${title}</h1><div class="where"><em>In Serato anklicken:</em><b>${f.w}</b></div>${HELP[f.g]?`<p class="hint">${HELP[f.g]}</p>`:""}<p>Danach hier auf „Verbinden“ tippen.</p>
+ ${f.name?`<label for="nm">Beschriftung am Handy</label><input type="text" id="nm" maxlength="24" value="${esc(st.names[f.id]||"")}" placeholder="z. B. Applaus" autocomplete="off">`:""}</div><button class="do" id="go">Verbinden</button>${nav}`);
+ const saveName=async()=>{const e=document.getElementById("nm");if(!e)return;const v=e.value.trim();if(v!==(st.names[f.id]||"")){await api("config/"+f.id,{name:v});st.names[f.id]=v}};
+ on("back",back);on("skip",next);
+ on("go",async()=>{const b=document.getElementById("go");b.disabled=true;
+  try{await saveName();await teach(f.id);check(f,title,pct)}catch(e){b.disabled=false;online=typeof e=="number";banner()}});
+}
+function check(f,title,pct){
+ screen(pct,`<div class="step"><h1>Hat es geklappt?</h1><p>In Serato sollte das Feld jetzt <strong>blau</strong> sein.</p><p class="hint">Falsche Stelle angeklickt? In Serato die Eingabetaste drücken, dann hier „Noch einmal“ wählen.</p></div>
+ <button class="do" id="yes">Ja, Feld ist blau</button><button class="do alt" id="again">Noch einmal</button><div class="nav"><span></span><button class="link" id="skip">Überspringen</button></div>`);
+ on("yes",async()=>{try{await api("config/"+f.id,{ready:true});wiz.done++;st.ready[f.id]=true;next()}catch(e){online=typeof e=="number";banner()}});
+ on("again",show);on("skip",next);
+}
+poll();setInterval(poll,3000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
+</script></body></html>

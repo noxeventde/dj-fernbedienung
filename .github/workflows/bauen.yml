@@ -1,0 +1,61 @@
+name: Bauen und veröffentlichen
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: seite, cancel-in-progress: true }
+jobs:
+  bauen:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: Programm bauen
+        run: |
+          set -e
+          for a in arm64 amd64; do CGO_ENABLED=0 GOARCH=$a go build -trimpath -ldflags "-s -w" -o "dj-$a" .; done
+          A="out/DJ Fernbedienung.app/Contents"
+          mkdir -p "$A/MacOS" "$A/Resources"
+          lipo -create dj-arm64 dj-amd64 -output "$A/MacOS/dj-fernbedienung"
+          cp mac/Info.plist "$A/"; cp mac/icon.icns "$A/Resources/"
+          codesign --force -s - "out/DJ Fernbedienung.app"
+          codesign --verify --strict --verbose=2 "out/DJ Fernbedienung.app"
+          ditto -c -k --keepParent "out/DJ Fernbedienung.app" seite/DJ-Fernbedienung.zip
+      - name: Auf echtem Mac testen
+        timeout-minutes: 5
+        run: |
+          set -e
+          mkdir probe && ditto -x -k seite/DJ-Fernbedienung.zip probe
+          swiftc mac/miditest.swift -o miditest
+          open "probe/DJ Fernbedienung.app"
+          for i in $(seq 40); do curl -sf http://127.0.0.1:8765/version && break; sleep 0.5; done; echo
+          D="$HOME/Library/Application Support/DJ Fernbedienung"
+          sleep 2; cat "$D/protokoll.txt"
+          curl -s http://127.0.0.1:8765/local/state | sed 's#/h/[0-9a-f]*#/h/…#'; echo
+          K=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$D/einstellungen.json")
+          ./miditest & T=$!
+          for i in $(seq 40); do [ -e /tmp/bereit ] && break; sleep 0.25; done
+          curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/tap/playL
+          curl -sf -X POST -H "X-Key: $K" -d '{"value":0,"ms":500}' http://127.0.0.1:8765/api/fade/cross
+          wait $T
+          # Zweiter Doppelklick darf nicht stören
+          open "probe/DJ Fernbedienung.app"; sleep 2
+          curl -sf http://127.0.0.1:8765/version; echo
+          pgrep -fl "dj-fernbedienung serve"
+          test "$(pgrep -f 'dj-fernbedienung serve' | wc -l | tr -d ' ')" = 1
+          curl -s -X POST http://127.0.0.1:8765/local/quit; sleep 1
+          ! curl -s -m 2 http://127.0.0.1:8765/version
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: seite }
+  seite:
+    needs: bauen
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

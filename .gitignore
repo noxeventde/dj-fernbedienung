@@ -1,0 +1,6 @@
+dj-arm64
+dj-amd64
+out/
+probe/
+miditest
+seite/*.zip
