@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version  = "1.0"
+	version  = "1.1"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
@@ -44,6 +44,7 @@ var notes = map[string]byte{
 	"loopL": 44, "loopR": 45,
 	"playL": 46, "playR": 47,
 	"listUp": 48, "listDown": 49, "loadL": 50, "loadR": 51,
+	"pauseL": 52, "pauseR": 53,
 }
 
 // Regler (Control Change), gleiche Regel: Nummern nie ändern.
@@ -314,7 +315,7 @@ func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	for id, f := range s.faders {
 		v[id] = int(f.target + .5)
 	}
-	reply(w, map[string]any{"midi": s.midi != nil, "values": v, "ready": s.cfg.Ready, "names": s.cfg.Names})
+	reply(w, map[string]any{"version": version, "midi": s.midi != nil, "values": v, "ready": s.cfg.Ready, "names": s.cfg.Names})
 }
 
 func (s *server) tap(w http.ResponseWriter, r *http.Request) {
