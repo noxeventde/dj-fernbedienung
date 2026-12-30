@@ -67,6 +67,9 @@ jobs:
           curl -sf -H "X-Key: $K" http://127.0.0.1:8765/api/state | grep -q '"gainL":10'
           curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/tap/pauseR
           wait $T
+          curl -sf http://127.0.0.1:8765/local/state | grep -o '"heard.*live[^,}]*'
+          curl -sf -H "X-Key: $K" http://127.0.0.1:8765/api/state | grep -q '"L":{"on":true'
+          curl -sf -H "X-Key: $K" http://127.0.0.1:8765/api/state | grep -q '"live":true'
           # Zweiter Doppelklick darf nicht stören
           open "probe/DJ Fernbedienung.app"; sleep 2
           curl -sf http://127.0.0.1:8765/version; echo

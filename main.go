@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version  = "1.4"
+	version  = "1.5"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
@@ -83,6 +83,11 @@ type server struct {
 	gain      map[string]*gainPos
 	lib       library
 	typing    sync.Mutex
+	decks     map[string]*deckState
+	live      bool           // Serato meldet Play und Pause zurück
+	guess     bool           // sonst: aus den Tasten am Handy geschlossen
+	heard     map[string]int // letzte Rückmeldungen, zur Diagnose
+	auto      *autoplay
 }
 
 // Serato stellt die Lautstärke beim Laden selbst ein (Auto-Gain) und meldet sie nicht zurück.
@@ -275,7 +280,7 @@ func fail(msg string) {
 }
 
 func serve() {
-	s := &server{dir: dataDir(), lib: library{dir: seratoDir()}, gain: map[string]*gainPos{"gainL": {gainMid, gainMid}, "gainR": {gainMid, gainMid}}, faders: map[string]*fader{
+	s := &server{decks: map[string]*deckState{"L": {}, "R": {}}, heard: map[string]int{}, dir: dataDir(), lib: library{dir: seratoDir()}, gain: map[string]*gainPos{"gainL": {gainMid, gainMid}, "gainR": {gainMid, gainMid}}, faders: map[string]*fader{
 		"cross": {cur: 64, target: 64, sent: 64},
 		"volL":  {cur: 127, target: 127, sent: 127}, "volR": {cur: 127, target: 127, sent: 127},
 	}}
@@ -285,13 +290,16 @@ func serve() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if s.midi, err = openMIDI(appName); err != nil {
+	if s.midi, err = openMIDI(appName, s.midiIn); err != nil {
 		s.midi, s.midiErr = nil, err.Error()
 		log.Print(err)
 	}
 
 	go s.runFaders()
 	go s.runGain()
+	if s.midi != nil {
+		go s.runAuto()
+	}
 	if _, err := os.Stat(filepath.Join(s.lib.dir, "database V2")); err == nil {
 		go askAccess()
 	}
@@ -313,6 +321,7 @@ func serve() {
 	mux.HandleFunc("GET /api/search", s.auth(s.search))
 	mux.HandleFunc("GET /api/crates", s.auth(s.listCrates))
 	mux.HandleFunc("POST /api/song/{id}/{side}", s.auth(s.loadSong))
+	mux.HandleFunc("POST /api/auto/{do}", s.auth(s.autoCmd))
 	mux.HandleFunc("POST /api/gain/{id}", s.auth(s.setGain))
 	mux.HandleFunc("POST /api/teach/{id}", s.auth(s.teach))
 	mux.HandleFunc("POST /api/config/{id}", s.auth(s.setConfig))
@@ -423,7 +432,11 @@ func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	for id, f := range s.faders {
 		v[id] = int(f.target + .5)
 	}
-	reply(w, map[string]any{"version": pageVersion(), "gain": gain, "midi": s.midi != nil, "values": v, "ready": s.cfg.Ready, "names": s.cfg.Names})
+	out := s.autoState()
+	for k, x := range map[string]any{"version": pageVersion(), "gain": gain, "midi": s.midi != nil, "values": v, "ready": s.cfg.Ready, "names": s.cfg.Names} {
+		out[k] = x
+	}
+	reply(w, out)
 }
 
 func (s *server) tap(w http.ResponseWriter, r *http.Request) {
@@ -445,6 +458,7 @@ func (s *server) tap(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 503)
 		return
 	}
+	s.tapped(r.PathValue("id"))
 	if id := r.PathValue("id"); id == "loadL" || id == "loadR" {
 		s.resetGain(id[4:])
 	}
@@ -565,7 +579,7 @@ func (s *server) localState(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, map[string]any{
 		"midi": s.midi != nil, "error": s.midiErr, "url": s.phoneURL(),
-		"phone": time.Since(s.lastPhone) < 8*time.Second, "count": n,
+		"phone": time.Since(s.lastPhone) < 8*time.Second, "count": n, "live": s.live, "heard": s.heard,
 	})
 }
 

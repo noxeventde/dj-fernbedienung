@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"log"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -18,7 +19,7 @@ type midiOut struct {
 	now      func() uint64
 }
 
-func openMIDI(name string) (m *midiOut, err error) {
+func openMIDI(name string, in func([]byte)) (m *midiOut, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("CoreMIDI: %v", r)
@@ -46,6 +47,8 @@ func openMIDI(name string) (m *midiOut, err error) {
 	purego.RegisterLibFunc(&cfString, cf, "CFStringCreateWithCString")
 	purego.RegisterLibFunc(&clientCreate, cm, "MIDIClientCreate")
 	purego.RegisterLibFunc(&sourceCreate, cm, "MIDISourceCreate")
+	var destCreate func(client uint32, name, proc, ref uintptr, out *uint32) int32
+	purego.RegisterLibFunc(&destCreate, cm, "MIDIDestinationCreate")
 	purego.RegisterLibFunc(&setInt, cm, "MIDIObjectSetIntegerProperty")
 	purego.RegisterLibFunc(&setStr, cm, "MIDIObjectSetStringProperty")
 	purego.RegisterLibFunc(&m.received, cm, "MIDIReceived")
@@ -64,6 +67,26 @@ func openMIDI(name string) (m *midiOut, err error) {
 	setInt(m.src, str("uniqueID"), 0x444A4642)
 	setStr(m.src, str("manufacturer"), str("Allround Music"))
 	setStr(m.src, str("model"), n)
+
+	// Gegenrichtung: Serato meldet hierüber, welches Deck läuft (gedacht für die Lämpchen am Pult).
+	msgs := make(chan []byte, 256)
+	go func() {
+		for b := range msgs {
+			in(b)
+		}
+	}()
+	proc := purego.NewCallback(func(list, ref, src unsafe.Pointer) uintptr {
+		readPackets(list, msgs)
+		return 0
+	})
+	var dst uint32
+	if st := destCreate(client, n, proc, 0, &dst); st != 0 {
+		log.Printf("MIDIDestinationCreate: Fehler %d", st)
+		return m, nil
+	}
+	setInt(dst, str("uniqueID"), 0x444A4643)
+	setStr(dst, str("manufacturer"), str("Allround Music"))
+	setStr(dst, str("model"), n)
 	return m, nil
 }
 
@@ -83,4 +106,24 @@ func (m *midiOut) send(b ...byte) error {
 		return fmt.Errorf("MIDIReceived: Fehler %d", st)
 	}
 	return nil
+}
+
+// MIDIPacketList: Anzahl@0, dann je Paket Zeit (8), Länge (2), Daten. Auf Apple-Chips auf 4 Byte ausgerichtet.
+func readPackets(list unsafe.Pointer, out chan<- []byte) {
+	if list == nil {
+		return
+	}
+	p := unsafe.Add(list, 4)
+	for range *(*uint32)(list) {
+		n := int(*(*byte)(unsafe.Add(p, 8))) | int(*(*byte)(unsafe.Add(p, 9)))<<8
+		b := append([]byte(nil), unsafe.Slice((*byte)(unsafe.Add(p, 10)), n)...)
+		select {
+		case out <- b:
+		default:
+		}
+		p = unsafe.Add(p, 10+n)
+		if runtime.GOARCH == "arm64" {
+			p = unsafe.Add(p, -uintptr(p)&3)
+		}
+	}
 }

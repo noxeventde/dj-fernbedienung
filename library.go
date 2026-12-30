@@ -248,7 +248,23 @@ var (
 	errAccess = errors.New("Bedienungshilfen fehlen")
 	errSerato = errors.New("Serato ist nicht geöffnet")
 	errFront  = errors.New("Serato ist nicht im Vordergrund")
+	errBusy   = errors.New("Auf diesem Deck läuft Musik")
+	errMIDI   = errors.New("Kein MIDI")
 )
+
+func code(err error) int {
+	switch err {
+	case errAccess:
+		return 428
+	case errSerato:
+		return 409
+	case errBusy:
+		return 425
+	case errMIDI:
+		return 503
+	}
+	return 423
+}
 
 // Lied in Serato suchen und auf ein Deck laden. Der Titel wird mitgeschickt,
 // damit nach einer Änderung der Bibliothek nie das falsche Lied geladen wird.
@@ -278,27 +294,10 @@ func (s *server) loadSong(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.midiErr, 503)
 		return
 	}
-	s.typing.Lock()
-	defer s.typing.Unlock()
-	switch err := seratoSearch(sg.query()); err {
-	case nil:
-	case errAccess:
-		http.Error(w, err.Error(), 428)
-		return
-	case errSerato:
-		http.Error(w, err.Error(), 409)
-		return
-	default:
-		http.Error(w, err.Error(), 423)
+	if err := s.put(sg, side); err != nil {
+		http.Error(w, err.Error(), code(err))
 		return
 	}
-	n := notes["load"+side]
-	if s.midi.send(0x90, n, 127) != nil {
-		http.Error(w, "MIDI", 503)
-		return
-	}
-	time.Sleep(50 * time.Millisecond)
-	s.midi.send(0x80, n, 0)
-	s.resetGain(side)
+	s.wish(sg, side)
 	w.WriteHeader(204)
 }

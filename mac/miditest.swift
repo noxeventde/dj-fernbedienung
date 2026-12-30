@@ -23,6 +23,23 @@ for i in 0..<MIDIGetNumberOfSources() {
   if name.contains("DJ Fernbedienung") { MIDIPortConnectSource(port, s, nil); found = true }
 }
 guard found else { print("FEHLER: Gerät nicht gefunden"); exit(1) }
+// Serato meldet „linkes Deck läuft“: dafür muss es ein gleichnamiges Ziel geben
+var out = MIDIPortRef(), sent = false
+MIDIOutputPortCreate(client, "out" as CFString, &out)
+for i in 0..<MIDIGetNumberOfDestinations() {
+  let d = MIDIGetDestination(i)
+  var n: Unmanaged<CFString>?
+  MIDIObjectGetStringProperty(d, kMIDIPropertyDisplayName, &n)
+  if (n.map { $0.takeRetainedValue() as String } ?? "?").contains("DJ Fernbedienung") {
+    var l = MIDIPacketList()
+    var p = MIDIPacketListInit(&l)
+    p = MIDIPacketListAdd(&l, 1024, p, 0, 3, [0x90, 47, 0])
+    p = MIDIPacketListAdd(&l, 1024, p, 1, 6, [0x90, 46, 127, 0x90, 50, 127])
+    sent = MIDISend(out, d, &l) == noErr
+  }
+}
+print("Ziel gefunden und gesendet:", sent)
+guard sent else { exit(1) }
 FileManager.default.createFile(atPath: "/tmp/bereit", contents: nil)
 RunLoop.main.run(until: Date().addingTimeInterval(8))
 print("Empfangen:", got.count, got.prefix(3), got.suffix(3))

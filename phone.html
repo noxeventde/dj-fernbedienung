@@ -100,6 +100,18 @@ input[type=text]{font:inherit;font-size:18px;width:100%;min-height:52px;border-r
 .song button.wait{background:var(--ink);color:#fff}.song button.done{background:var(--go);color:#fff}
 .folder{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);border-radius:14px;min-height:46px;padding:8px 14px;margin:0 0 5px;font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
 .folder:after{content:"›";color:var(--mute);font-size:22px}
+.deck .stat{display:flex;align-items:center;gap:6px;height:18px;margin:-4px 2px 0 33px;font-size:14px;line-height:18px;font-weight:600;color:var(--mute)}
+.deck.runs{box-shadow:0 0 0 2.5px var(--go),0 6px 18px #0a7a5a24}.deck.runs h3 b{background:var(--go)}.deck.runs .stat{color:var(--go)}
+.eq{display:none;align-items:flex-end;gap:2px;height:13px}.runs .eq{display:flex}.eq u{width:3px;height:100%;border-radius:1px;background:currentColor;transform-origin:bottom;transform:scaleY(.4);animation:eq .9s ease-in-out infinite alternate}.eq u:nth-child(2){animation-duration:.6s}.eq u:nth-child(3){animation-duration:.75s}
+@keyframes eq{to{transform:scaleY(1)}}@media(prefers-reduced-motion:reduce){.eq u{animation:none;transform:scaleY(.8)}}
+.typing .deck .stat{display:none}
+.runL [data-d=L],.runR [data-d=R]{background:#e7ebe8;color:var(--mute)}
+.auto{flex:none;display:flex;align-items:center;gap:6px;background:var(--ink);color:#fff;border-radius:16px;margin:8px 0 0;padding:7px 7px 7px 13px;min-height:60px}
+.auto div{flex:1;min-width:0}.auto strong,.auto small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.auto strong{font-size:15px;line-height:20px}.auto small{font-size:14px;line-height:19px;color:#d5dcd8}
+.auto button{flex:none;min-height:46px;border-radius:12px;background:#ffffff24;color:#fff;font-weight:600;font-size:14px;padding:4px 11px}.auto button:active{background:#ffffff47}.auto button:disabled{opacity:.5}
+.auto[hidden],.typing .auto{display:none}
+.start{background:var(--soft);border-radius:16px;padding:11px;margin:0 0 8px}.start strong{display:block;font-size:17px;line-height:22px;overflow-wrap:anywhere}.start small{display:block;color:var(--mute);font-size:14px;line-height:19px;margin:1px 0 9px}
+.start .pair{gap:8px}.start button{min-height:48px;border-radius:13px;background:var(--go);color:#fff;font-weight:600;font-size:16px;padding:6px 4px}.start button:active{background:var(--ink)}.start button:disabled{opacity:.55}
 .extra{flex:none;max-height:32%;overflow-y:auto}
 .typing .gain,.typing .deck .key.txt,.typing .extra{display:none}.typing .deck .key,.typing .deck .key.go{min-height:48px}.typing .deck .key>span{flex-direction:row;gap:4px}.typing .deck .key svg{width:20px;height:20px}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}.key.hold i{transition:transform .7s linear!important}}
@@ -153,7 +165,7 @@ function banner(){let b=document.getElementById("off");if(b)b.hidden=online&&st.
  if(b)b.textContent=online?"Der Mac kann keine Signale an Serato senden. Bitte den Mac neu starten.":"Keine Verbindung zum Mac. Bitte prüfen, ob das WLAN stimmt und die Fernbedienung auf dem Mac läuft."}
 async function poll(){
  try{const n=await api("state");if(st.version&&n.version!==st.version&&view=="remote")return location.reload();const chg=JSON.stringify([n.ready,n.names])!==JSON.stringify([st.ready,st.names]);const keep=st.values;st=n;if(Date.now()-busy<6000)st.values=keep;online=true;
-  if(!view){if(Object.values(st.ready).some(Boolean)){await libInit();if(!view)remote()}else welcome()}else if(view=="remote"&&chg)remote();else if(view=="remote")syncGain()}
+  if(!view){if(Object.values(st.ready).some(Boolean)){await libInit();if(!view)remote()}else welcome()}else if(view=="remote"&&chg)remote();else if(view=="remote")syncGain();syncDecks()}
  catch(e){if(e===401){view="x";app.innerHTML='<div class="step"><h1>Bitte neu verbinden</h1><p>Dieser Link ist nicht mehr gültig. Bitte den QR-Code auf dem Mac noch einmal scannen.</p></div>';return}
   online=false;if(!view){view="wait";app.innerHTML='<p id="off" class="off" role="status"></p>'}}
  if(view=="wait"&&online){view="";return poll()}
@@ -172,9 +184,30 @@ const gain=(c,name)=>st.ready["gain"+c]?`<div class="gain">${SPK}</svg><div clas
 const deck=(c,n,name)=>{const a="play"+c,b="pause"+c;
  const k=(st.ready[b]?`<div class="pp">${key1(a,"go",ICON.play+"Play",name+" abspielen")}${key1(b,"",ICON.pause+"Pause",name+" anhalten")}</div>`
   :key1(a,"both",ICON.play+"Play / Pause<small>Kurz halten</small>",name+": Play und Pause, kurz halten"))+gain(c,name)+key1("vocal"+c,"txt","Gesang an / aus",name+": Gesang an oder aus");
- return k&&`<section class="deck" aria-label="Deck ${n}, ${name}"><h3><b>${n}</b><span id="on${c}">${esc(lib.last[c]||name)}</span></h3>${k}</section>`};
+ return k&&`<section class="deck" id="deck${c}" aria-label="Deck ${n}, ${name}"><h3><b>${n}</b><span id="on${c}">${esc(lib.last[c]||name)}</span></h3><div class="stat" id="stat${c}"><span class="eq" aria-hidden="true"><u></u><u></u><u></u></span><span></span></div>${k}</section>`};
 const nextSong=()=>{const k=key1("listUp","",ICON.up+"Hoch","Titelliste hoch")+key1("listDown","",ICON.down+"Runter","Titelliste runter")+key1("loadL","load","Links laden","Titel auf das linke Deck laden")+key1("loadR","load","Rechts laden","Titel auf das rechte Deck laden");
  return k&&`<section class="next"><h2>Nächstes Lied</h2><div class="pair">${k}</div></section>`};
+// Zeigt, welches Deck läuft und welches frei ist. Die Angabe kommt von Serato, gilt also auch bei Bedienung am Pult.
+const SIDE={L:"linken",R:"rechten"};
+const runs=c=>!!(st.known&&st.decks&&st.decks[c].on);
+function syncDecks(){
+ if(view!="remote")return;
+ for(const c of "LR"){const d=document.getElementById("deck"+c);if(!d)continue;
+  const on=runs(c),t=st.known?(on?"Spielt":"Frei"):"",s=document.querySelector("#stat"+c+">span:last-child"),n=st.decks&&st.decks[c].title,o=document.getElementById("on"+c);
+  d.classList.toggle("runs",on);app.classList.toggle("run"+c,on);if(s.textContent!=t)s.textContent=t;
+  if(n&&o.textContent!=n){o.textContent=n;lib.last[c]=n}}
+ const a=st.auto,b=document.getElementById("auto");if(!b)return;
+ b.hidden=!(a&&a.on);
+ if(a&&a.on){const nx=a.next&&a.next.title;
+  document.getElementById("autoname").textContent="Autoplay läuft: "+a.name;
+  document.getElementById("autonext").textContent=a.err?AUTOERR[a.err]||"Das nächste Lied lädt nicht. Neuer Versuch läuft …":a.held?"Angehalten. Weiter mit Play":nx?"Danach: "+nx:"Nächstes Lied wird geladen …";
+  document.getElementById("autoskip").disabled=!nx||a.skip}
+ else if(a&&a.err&&a.err!==autoSaid){autoSaid=a.err;lib.err=WHY[a.err]||WHY[503];libList()}
+}
+let autoSaid=0;
+const AUTOERR={409:"Serato ist nicht geöffnet",428:"Laden am Mac noch nicht erlaubt",423:"Bitte Serato am Mac nach vorne holen"};
+async function autoDo(what,body){try{await api("auto/"+what,body,true);lib.err="";autoSaid=0;await poll();return true}catch(e){online=typeof e=="number";banner();return false}}
+const autoBar='<section class="auto" id="auto" aria-label="Autoplay" hidden><div aria-live="polite"><strong id="autoname"></strong><small id="autonext"></small></div><button id="autoskip">Nächstes</button><button id="autostop">Beenden</button></section>';
 // Bibliothek: suchen oder Ordner öffnen, dann direkt auf eine Seite laden.
 const lib={on:false,q:"",crate:null,crates:[],songs:[],more:false,last:{},n:0,busy:false,err:""};
 async function libInit(){try{const r=await api("crates");lib.crates=r.crates;lib.count=r.count;lib.on=true}catch(e){lib.on=false}}
@@ -185,7 +218,8 @@ function libList(){
  const err=lib.err?`<p class="msg bad">${esc(lib.err)}</p>`:"";
  if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
   box.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{lib.crate=lib.crates[b.dataset.c];lib.err="";libLoad(true)});return}
- box.innerHTML=err+(lib.crate?`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`:"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
+ box.innerHTML=err+(lib.crate?(lib.songs.length?`<div class="start"><strong>${esc(lib.crate.name)}</strong><small>${lib.songs.length==1?"1 Lied":lib.songs.length+" Lieder"}. Autoplay spielt den ganzen Ordner.</small><div class="pair"><button data-auto="0">Autoplay</button><button data-auto="1">Zufällig</button></div></div>`:`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`):"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
+ box.querySelectorAll("[data-auto]").forEach(b=>b.onclick=async()=>{const all=box.querySelectorAll("[data-auto]");all.forEach(x=>x.disabled=true);const ok=await autoDo("start",{crate:lib.crate.file,mix:b.dataset.auto=="1"});all.forEach(x=>x.disabled=false);if(!ok){lib.err="Autoplay ließ sich nicht starten. Bitte noch einmal versuchen.";libList()}});
  box.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>libPut(lib.songs[b.dataset.s],b.dataset.d,b));
 }
 async function libLoad(up){
@@ -193,9 +227,9 @@ async function libLoad(up){
  if(lib.crate||lib.q.trim()){try{const r=await api("search?"+(lib.crate?"crate="+encodeURIComponent(lib.crate.file):"q="+encodeURIComponent(lib.q)));if(n!==lib.n)return;lib.songs=r.songs;lib.more=r.more}catch(e){online=typeof e=="number";banner();return}}
  libList();if(up)document.getElementById("list").scrollTop=0;
 }
-const WHY={428:"Der Mac muss das Laden einmal erlauben: Systemeinstellungen, Datenschutz & Sicherheit, Bedienungshilfen, dort „DJ Fernbedienung“ einschalten.",409:"Serato ist nicht geöffnet. Bitte Serato am Mac starten.",423:"Serato ließ sich nicht nach vorne holen. Bitte Serato am Mac anklicken und noch einmal versuchen.",410:"Die Bibliothek hat sich geändert. Bitte noch einmal suchen.",503:"Der Mac kann keine Signale an Serato senden."};
+const WHY={425:"Auf diesem Deck läuft gerade Musik. Bitte das andere Deck nehmen.",428:"Der Mac muss das Laden einmal erlauben: Systemeinstellungen, Datenschutz & Sicherheit, Bedienungshilfen, dort „DJ Fernbedienung“ einschalten.",409:"Serato ist nicht geöffnet. Bitte Serato am Mac starten.",423:"Serato ließ sich nicht nach vorne holen. Bitte Serato am Mac anklicken und noch einmal versuchen.",410:"Die Bibliothek hat sich geändert. Bitte noch einmal suchen.",503:"Der Mac kann keine Signale an Serato senden."};
 async function libPut(s,d,b){
- if(lib.busy)return;lib.busy=true;const old=b.textContent;b.classList.add("wait");b.textContent="Lädt …";
+ if(lib.busy)return;if(runs(d)){lib.err=WHY[425].replace("diesem",d=="L"?"dem linken":"dem rechten");libList();document.getElementById("list").scrollTop=0;return}lib.busy=true;const old=b.textContent;b.classList.add("wait");b.textContent="Lädt …";
  try{await api("song/"+s.id+"/"+d,{title:s.title},true,15000);lib.err="";lib.last[d]=s.title;const o=document.getElementById("on"+d);if(o)o.textContent=s.title;(st.gain=st.gain||{})["gain"+d]=GMAX/2;syncGain();b.className="done";b.textContent="Geladen"}
  catch(e){lib.err=WHY[e]||"Das Laden hat nicht geklappt. Bitte noch einmal versuchen.";online=typeof e=="number"||e.name=="AbortError";banner();b.className="";b.textContent=old;lib.busy=false;libList();document.getElementById("list").scrollTop=0;return}
  lib.busy=false;setTimeout(()=>{b.className="";b.textContent=old},1800);
@@ -251,15 +285,15 @@ function remote(){
  view="remote";
  const decks=`<div class="pair decks">${deck("L",1,"Links")}${deck("R",2,"Rechts")}</div>`;
  const extra=GROUPS.filter(g=>!["Play und Pause","Nächstes Lied","Gesang ein und aus"].includes(g)).map(g=>{const k=F.filter(f=>f.g==g&&st.ready[f.id]);return k.length?`<h2>${g}</h2><div class="pair">`+k.map(f=>f.cc?slider(f):`<button class="key" data-id="${f.id}"><i></i><span>${esc(label(f))}</span></button>`).join("")+"</div>":""}).join("");
- app.innerHTML=lib.on?off+decks+(extra&&`<div class="extra">${extra}</div>`)+libBox():'<header><h1>DJ Fernbedienung</h1><button class="link" id="set">Einrichten</button></header>'+off+decks+nextSong()+extra;
- document.getElementById("set").onclick=()=>pick();
+ app.innerHTML=lib.on?off+decks+(extra&&`<div class="extra">${extra}</div>`)+autoBar+libBox():'<header><h1>DJ Fernbedienung</h1><button class="link" id="set">Einrichten</button></header>'+off+decks+nextSong()+extra;
+ document.getElementById("set").onclick=()=>pick();on("autoskip",()=>{document.getElementById("autoskip").disabled=true;autoDo("next")});on("autostop",()=>autoDo("stop"));
  app.classList.toggle("live",lib.on);fit();wireLib();
  app.querySelectorAll("[data-fader]").forEach(wireFader);
  app.querySelectorAll("[data-gain]").forEach(wireGain);
  app.querySelectorAll(".key[data-id]").forEach(b=>{
   const f=F.find(x=>x.id==b.dataset.id);
   const fire=async()=>{b.classList.remove("hold");b.classList.add("hit");
-   try{await tap(f.id);setTimeout(()=>b.classList.remove("hit"),130)}
+   try{await tap(f.id);if(/^(play|pause)/.test(f.id))setTimeout(poll,150);setTimeout(()=>b.classList.remove("hit"),130)}
    catch(e){b.classList.remove("hit");b.classList.add("fail");setTimeout(()=>b.classList.remove("fail"),900);online=typeof e=="number";banner()}};
   if(f.hold&&!st.ready[f.id.replace("play","pause")]){let t;const stop=()=>{clearTimeout(t);b.classList.remove("hold")};
    b.onpointerdown=()=>{b.classList.add("hold");t=setTimeout(fire,700)};
@@ -267,11 +301,11 @@ function remote(){
    b.onkeydown=e=>{if((e.key=="Enter"||e.key==" ")&&!e.repeat)b.onpointerdown()};b.onkeyup=stop}
   else{b.onpointerdown=e=>{if(e.button===0)fire()};b.onclick=e=>{if(e.detail===0)fire()}}
   b.oncontextmenu=e=>e.preventDefault()});
- banner();scrollTo(0,0);
+ syncDecks();banner();scrollTo(0,0);
 }
 
 /* ---------- Einrichtungsassistent ---------- */
-function screen(pct,html){view="wiz";app.classList.remove("live","typing");app.innerHTML=(pct==null?"":`<div class="bar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt"><i style="width:${pct}%"></i></div>`)+off+html;banner();scrollTo(0,0)}
+function screen(pct,html){view="wiz";app.classList.remove("live","typing","runL","runR");app.innerHTML=(pct==null?"":`<div class="bar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt"><i style="width:${pct}%"></i></div>`)+off+html;banner();scrollTo(0,0)}
 const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onclick=fn};
 function welcome(){
  screen(null,`<div class="step"><h1>Willkommen</h1><p>Mit dieser Seite lässt sich Serato vom Handy aus bedienen. Dafür wird jede Taste einmal mit Serato verbunden.</p>
@@ -320,6 +354,6 @@ function check(f,title,pct){
   const p=f.id.replace("play","pause");if(f.hold&&st.ready[p]){await api("config/"+p,{ready:false});st.ready[p]=false}wiz.done++;st.ready[f.id]=true;next()}catch(e){online=typeof e=="number";banner()}});
  on("again",show);on("skip",next);
 }
-poll();setInterval(poll,3000);
+poll();setInterval(()=>{if(!document.hidden)poll()},1000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 </script></body></html>
