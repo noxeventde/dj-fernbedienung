@@ -32,12 +32,32 @@ jobs:
           set -e
           mkdir probe && ditto -x -k seite/DJ-Fernbedienung.zip probe
           swiftc mac/miditest.swift -o miditest
+          # Kleine Serato-Bibliothek zum Testen von Suche und Ordnern
+          python3 - <<'PY'
+          import os, struct
+          f = lambda t, v: t + struct.pack('>I', len(v)) + v
+          u = lambda s: s.encode('utf-16-be')
+          d = os.path.expanduser('~/Music/_Serato_/Subcrates'); os.makedirs(d, exist_ok=True)
+          t = lambda p, n, a: f(b'otrk', f(b'pfil', u(p)) + f(b'tsng', u(n)) + f(b'tart', u(a)))
+          open(d + '/../database V2', 'wb').write(t('Users/x/a.mp3', 'Männer', 'Herbert Grönemeyer') + t('Users/x/b.mp3', 'Hells Bells', 'AC/DC'))
+          open(d + '/Party%%Rock.crate', 'wb').write(f(b'otrk', f(b'ptrk', u('Users/x/b.mp3'))))
+          PY
+          open -a Finder; sleep 1
+          lsappinfo info -only bundleid "$(lsappinfo front)"
+          echo "gefunden: $(lsappinfo find bundleid=com.apple.finder) / fehlt: $(lsappinfo find bundleid=com.serato.seratodj)"
+          test -n "$(lsappinfo find bundleid=com.apple.finder)"
+          test -z "$(lsappinfo find bundleid=com.serato.seratodj)"
           open "probe/DJ Fernbedienung.app"
           for i in $(seq 40); do curl -sf http://127.0.0.1:8765/version && break; sleep 0.5; done; echo
           D="$HOME/Library/Application Support/DJ Fernbedienung"
           sleep 2; cat "$D/protokoll.txt"
           curl -s http://127.0.0.1:8765/local/state | sed 's#/h/[0-9a-f]*#/h/…#'; echo
           K=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$D/einstellungen.json")
+          curl -sf -G -H "X-Key: $K" --data-urlencode "q=gronemeyer manner" http://127.0.0.1:8765/api/search | grep -q 'Herbert Grönemeyer'
+          curl -sf -H "X-Key: $K" http://127.0.0.1:8765/api/crates | grep -q 'Party › Rock'
+          C=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-Key: $K" -d '{"title":"Hells Bells"}' http://127.0.0.1:8765/api/song/1/R); echo "Laden ohne Serato: $C"
+          case $C in 409|428) ;; *) exit 1;; esac
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-Key: $K" -d '{"title":"Falsch"}' http://127.0.0.1:8765/api/song/1/R)" = 410
           ./miditest & T=$!
           for i in $(seq 40); do [ -e /tmp/bereit ] && break; sleep 0.25; done
           curl -sf -X POST -H "X-Key: $K" http://127.0.0.1:8765/api/tap/playL

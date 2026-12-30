@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version  = "1.2"
+	version  = "1.3"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
@@ -80,6 +80,8 @@ type server struct {
 	lastPhone time.Time
 	faders    map[string]*fader
 	gain      map[string]*gainPos
+	lib       library
+	typing    sync.Mutex
 }
 
 type gainPos struct {
@@ -252,7 +254,7 @@ func fail(msg string) {
 }
 
 func serve() {
-	s := &server{dir: dataDir(), gain: map[string]*gainPos{}, faders: map[string]*fader{
+	s := &server{dir: dataDir(), lib: library{dir: seratoDir()}, gain: map[string]*gainPos{}, faders: map[string]*fader{
 		"cross": {cur: 64, target: 64, sent: 64},
 		"volL":  {cur: 127, target: 127, sent: 127}, "volR": {cur: 127, target: 127, sent: 127},
 	}}
@@ -268,6 +270,9 @@ func serve() {
 	}
 
 	go s.runFaders()
+	if _, err := os.Stat(filepath.Join(s.lib.dir, "database V2")); err == nil {
+		go askAccess()
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, appName+" "+version) })
@@ -283,6 +288,9 @@ func serve() {
 	mux.HandleFunc("GET /api/state", s.auth(s.state))
 	mux.HandleFunc("POST /api/tap/{id}", s.auth(s.tap))
 	mux.HandleFunc("POST /api/fade/{id}", s.auth(s.fade))
+	mux.HandleFunc("GET /api/search", s.auth(s.search))
+	mux.HandleFunc("GET /api/crates", s.auth(s.listCrates))
+	mux.HandleFunc("POST /api/song/{id}/{side}", s.auth(s.loadSong))
 	mux.HandleFunc("POST /api/step/{id}/{dir}", s.auth(s.step))
 	mux.HandleFunc("POST /api/teach/{id}", s.auth(s.teach))
 	mux.HandleFunc("POST /api/config/{id}", s.auth(s.setConfig))

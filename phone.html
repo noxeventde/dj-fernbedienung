@@ -49,6 +49,19 @@ output{color:var(--mute);font-weight:500}
 .deck .key.both{min-height:150px}.deck .key.both>span{flex-direction:column;gap:6px}
 .vol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .deck .vol .key{min-height:66px;padding:6px 2px;font-size:15px;font-weight:600}.deck .vol .key>span{flex-direction:column;gap:0}.deck .vol b{font-size:24px;line-height:26px}
+.deck p{margin:-6px 2px 0;font-size:14px;line-height:19px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.songs .deck .key.go{min-height:80px}.songs .deck .key{min-height:62px}.songs .deck .vol .key{min-height:56px}.songs .deck .key.txt{min-height:46px}.songs .deck{gap:8px}
+.lib{margin-top:14px;scroll-margin-top:8px;min-height:70dvh}
+.find{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0 10px;display:flex;gap:8px}
+.find input{flex:1;min-width:0;font:inherit;font-size:18px;min-height:54px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;-webkit-appearance:none}
+.find button{min-height:54px;min-width:54px;border-radius:16px;background:#dfe4e0;font-weight:600;font-size:16px;padding:0 14px}
+.lib .msg{color:var(--mute);font-size:16px;margin:8px 4px}.lib .msg.bad{background:#fff1ef;color:var(--bad);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.song{background:var(--card);border-radius:18px;padding:7px 7px 7px 14px;margin:0 0 7px;display:flex;align-items:center;gap:6px}
+.song div{flex:1;min-width:0;overflow-wrap:anywhere}.song strong{display:block;font-size:17px;line-height:22px}.song small{display:block;font-size:14px;line-height:19px;color:var(--mute)}
+.song button{width:64px;min-height:54px;flex:none;border-radius:14px;background:#c9ebdd;color:#0b3d2e;font-weight:700;font-size:15px;padding:4px 2px}
+.song button.wait{background:var(--ink);color:#fff}.song button.done{background:var(--go);color:#fff}.song button:disabled:not(.wait):not(.done){opacity:.5}
+.folder{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);border-radius:16px;min-height:54px;padding:10px 16px;margin:0 0 7px;font-weight:600;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.folder:after{content:"›";color:var(--mute);font-size:22px}
 .next{margin-top:12px}.next h2{margin:2px 2px 0;font-size:20px;color:var(--ink);letter-spacing:-.01em}
 .next .pair{gap:10px}.next .key{font-size:18px}
 .next .key.load{background:#c9ebdd;color:#0b3d2e}
@@ -116,8 +129,8 @@ let st={values:{},ready:{},names:{},midi:true},online=true,view="",wiz=null;
 
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const label=f=>f.name&&st.names[f.id]||f.n;
-async function api(p,body,post){
- const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);
+async function api(p,body,post,ms){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||2500);
  try{const r=await fetch("/api/"+p,{method:post||body?"POST":"GET",headers:{"X-Key":key},body:body?JSON.stringify(body):undefined,signal:c.signal,cache:"no-store"});
   if(!r.ok)throw r.status;return r.status==204?null:await r.json()}finally{clearTimeout(t)}
 }
@@ -127,7 +140,7 @@ function banner(){let b=document.getElementById("off");if(b)b.hidden=online&&st.
  if(b)b.textContent=online?"Der Mac kann keine Signale an Serato senden. Bitte den Mac neu starten.":"Keine Verbindung zum Mac. Bitte prüfen, ob das WLAN stimmt und die Fernbedienung auf dem Mac läuft."}
 async function poll(){
  try{const n=await api("state");if(st.version&&n.version!==st.version&&view=="remote")return location.reload();const chg=JSON.stringify([n.ready,n.names])!==JSON.stringify([st.ready,st.names]);const keep=st.values;st=n;if(Date.now()-busy<6000)st.values=keep;online=true;
-  if(!view)Object.values(st.ready).some(Boolean)?remote():welcome();else if(view=="remote"&&chg)remote()}
+  if(!view){if(Object.values(st.ready).some(Boolean)){await libInit();if(!view)remote()}else welcome()}else if(view=="remote"&&chg)remote()}
  catch(e){if(e===401){view="x";app.innerHTML='<div class="step"><h1>Bitte neu verbinden</h1><p>Dieser Link ist nicht mehr gültig. Bitte den QR-Code auf dem Mac noch einmal scannen.</p></div>';return}
   online=false;if(!view){view="wait";app.innerHTML='<p id="off" class="off" role="status"></p>'}}
  if(view=="wait"&&online){view="";return poll()}
@@ -145,9 +158,42 @@ const gain=(c,name)=>st.ready["gain"+c]?`<div class="vol" role="group" aria-labe
 const deck=(c,n,name)=>{const a="play"+c,b="pause"+c;
  const k=(st.ready[b]?key1(a,"go",ICON.play+"Play",name+" abspielen")+key1(b,"",ICON.pause+"Pause",name+" anhalten")
   :key1(a,"both",ICON.play+"Play / Pause<small>Kurz halten</small>",name+": Play und Pause, kurz halten"))+gain(c,name)+key1("vocal"+c,"txt","Gesang an / aus",name+": Gesang an oder aus");
- return k&&`<section class="deck" aria-label="Deck ${n}, ${name}"><h3><b>${n}</b>${name}</h3>${k}</section>`};
+ return k&&`<section class="deck" aria-label="Deck ${n}, ${name}"><h3><b>${n}</b>${name}</h3>${lib.on?`<p id="on${c}">${esc(lib.last[c]||"Noch nichts geladen")}</p>`:""}${k}</section>`};
 const nextSong=()=>{const k=key1("listUp","",ICON.up+"Hoch","Titelliste hoch")+key1("listDown","",ICON.down+"Runter","Titelliste runter")+key1("loadL","load","Links laden","Titel auf das linke Deck laden")+key1("loadR","load","Rechts laden","Titel auf das rechte Deck laden");
  return k&&`<section class="next"><h2>Nächstes Lied</h2><div class="pair">${k}</div></section>`};
+// Bibliothek: suchen oder Ordner öffnen, dann direkt auf eine Seite laden.
+const lib={on:false,q:"",crate:null,crates:[],songs:[],more:false,last:{},n:0,busy:false,err:""};
+async function libInit(){try{const r=await api("crates");lib.crates=r.crates;lib.count=r.count;lib.on=true}catch(e){lib.on=false}}
+const libBox=()=>lib.on?`<section class="lib" id="lib" aria-label="Lieder"><div class="find"><button id="libback" hidden>Zurück</button><input id="q" type="search" enterkeyhint="search" placeholder="Lied oder Interpret suchen" aria-label="Lied oder Interpret suchen" autocomplete="off" autocorrect="off" spellcheck="false"></div><div id="list" aria-live="polite"></div></section>`:"";
+function libList(){
+ const box=document.getElementById("list");if(!box)return;
+ document.getElementById("libback").hidden=!lib.crate&&!lib.q;
+ const err=lib.err?`<p class="msg bad">${esc(lib.err)}</p>`:"";
+ if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
+  box.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{lib.crate=lib.crates[b.dataset.c];lib.err="";libLoad(true)});return}
+ box.innerHTML=err+(lib.crate?`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`:"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
+ box.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>libPut(lib.songs[b.dataset.s],b.dataset.d,b));
+}
+async function libLoad(up){
+ const n=++lib.n;
+ if(lib.crate||lib.q.trim()){try{const r=await api("search?"+(lib.crate?"crate="+encodeURIComponent(lib.crate.file):"q="+encodeURIComponent(lib.q)));if(n!==lib.n)return;lib.songs=r.songs;lib.more=r.more}catch(e){online=typeof e=="number";banner();return}}
+ libList();if(up)document.getElementById("lib").scrollIntoView();
+}
+const WHY={428:"Der Mac muss das Laden einmal erlauben: Systemeinstellungen, Datenschutz & Sicherheit, Bedienungshilfen, dort „DJ Fernbedienung“ einschalten.",409:"Serato ist nicht geöffnet. Bitte Serato am Mac starten.",423:"Serato ließ sich nicht nach vorne holen. Bitte Serato am Mac anklicken und noch einmal versuchen.",410:"Die Bibliothek hat sich geändert. Bitte noch einmal suchen.",503:"Der Mac kann keine Signale an Serato senden."};
+async function libPut(s,d,b){
+ if(lib.busy)return;lib.busy=true;const old=b.textContent;b.classList.add("wait");b.textContent="Lädt …";
+ try{await api("song/"+s.id+"/"+d,{title:s.title},true,15000);lib.err="";lib.last[d]=s.title;const o=document.getElementById("on"+d);if(o)o.textContent=s.title;b.className="done";b.textContent="Geladen"}
+ catch(e){lib.err=WHY[e]||"Das Laden hat nicht geklappt. Bitte noch einmal versuchen.";online=typeof e=="number"||e.name=="AbortError";banner();b.className="";b.textContent=old;lib.busy=false;libList();document.getElementById("lib").scrollIntoView();return}
+ lib.busy=false;setTimeout(()=>{b.className="";b.textContent=old},1800);
+}
+function wireLib(){
+ const i=document.getElementById("q");if(!i)return;i.value=lib.q;let t;
+ i.oninput=()=>{lib.q=i.value;lib.crate=null;lib.err="";clearTimeout(t);t=setTimeout(libLoad,180)};
+ i.onfocus=()=>setTimeout(()=>document.getElementById("lib").scrollIntoView(),250);
+ i.onkeydown=e=>{if(e.key=="Enter")i.blur()};
+ document.getElementById("libback").onclick=()=>{lib.crate=null;lib.q=i.value="";lib.err="";libLoad(true)};
+ libList();
+}
 const slider=f=>{const c=f.id=="cross";return `<div class="fader ${c?"wide":""}" data-fader="${f.id}"><div class="top"><span>${c?"Links":f.n}</span><span>${c?"Rechts":'<output></output>'}</span></div>
 <div class="track" role="slider" tabindex="0" aria-label="${c?"Crossfader":"Lautstärke "+f.n}" aria-valuemin="0" aria-valuemax="100"><b></b><i></i></div>
 <div class="btns">${c?'<button data-to="0">Nach links</button><button data-to="64">Mitte</button><button data-to="127">Nach rechts</button>':'<button data-by="-10">Leiser</button><button data-by="10">Lauter</button>'}</div></div>`};
@@ -173,9 +219,10 @@ function wireFader(el){
 function remote(){
  view="remote";
  app.innerHTML='<header><h1>DJ Fernbedienung</h1><button class="link" id="set">Einrichten</button></header>'+off+
- `<div class="pair decks">${deck("L",1,"Links")}${deck("R",2,"Rechts")}</div>`+nextSong()+
- GROUPS.filter(g=>!["Play und Pause","Nächstes Lied","Gesang ein und aus"].includes(g)).map(g=>{const k=F.filter(f=>f.g==g&&st.ready[f.id]);return k.length?`<h2>${g}</h2><div class="pair">`+k.map(f=>f.cc?slider(f):`<button class="key" data-id="${f.id}"><i></i><span>${esc(label(f))}</span></button>`).join("")+"</div>":""}).join("");
+ `<div class="pair decks">${deck("L",1,"Links")}${deck("R",2,"Rechts")}</div>`+(lib.on?"":nextSong())+
+ GROUPS.filter(g=>!["Play und Pause","Nächstes Lied","Gesang ein und aus"].includes(g)).map(g=>{const k=F.filter(f=>f.g==g&&st.ready[f.id]);return k.length?`<h2>${g}</h2><div class="pair">`+k.map(f=>f.cc?slider(f):`<button class="key" data-id="${f.id}"><i></i><span>${esc(label(f))}</span></button>`).join("")+"</div>":""}).join("")+libBox();
  document.getElementById("set").onclick=()=>pick();
+ app.classList.toggle("songs",lib.on);wireLib();
  app.querySelectorAll("[data-fader]").forEach(wireFader);
  app.querySelectorAll("[data-step]").forEach(b=>{
   const lab=b.querySelector("span"),old=lab.innerHTML;let t;
@@ -214,7 +261,7 @@ function pick(){
  `</div></div><button class="do" id="go">Weiter</button><div class="nav"><button class="link" id="back">${any?"Zur Fernbedienung":"Zurück"}</button></div>`);
  const box=[...app.querySelectorAll("input")],go=document.getElementById("go"),upd=()=>go.disabled=!box.some(b=>b.checked);
  box.forEach(b=>b.onchange=upd);upd();
- on("back",()=>any?remote():welcome());
+ on("back",async()=>{if(any){await libInit();remote()}else welcome()});
  on("go",()=>{const g=box.filter(b=>b.checked).map(b=>GROUPS[b.value]);wiz={i:0,done:0,steps:[...PREP,...F.filter(f=>g.includes(f.g)&&!f.fix).map(f=>({f})),...END]};show()});
 }
 const PREP=[
@@ -228,7 +275,7 @@ const next=()=>{wiz.i++;show()};
 function show(){
  const s=wiz.steps[wiz.i],pct=100*wiz.i/wiz.steps.length;
  if(!s){screen(100,`<div class="step"><h1>${wiz.done?"Alles eingerichtet":"Einrichtung beendet"}</h1><p>${wiz.done?"Jetzt einen Titel laden und jede Taste einmal ausprobieren.":"Es wurde keine neue Taste verbunden."}</p>${wiz.done?'<p class="hint">Tipp: Diese Seite im Browser über „Teilen“ zum Home-Bildschirm hinzufügen. In einem anderen WLAN bitte den QR-Code auf dem Mac neu scannen.</p>':""}</div><button class="do" id="go">${Object.values(st.ready).some(Boolean)?"Zur Fernbedienung":"Zurück zur Auswahl"}</button>`);
-  on("go",()=>Object.values(st.ready).some(Boolean)?remote():pick());return}
+  on("go",async()=>{if(Object.values(st.ready).some(Boolean)){await libInit();remote()}else pick()});return}
  const nav=`<div class="nav"><button class="link" id="back">Zurück</button>${s.f?'<button class="link" id="skip">Überspringen</button>':""}</div>`;
  const back=()=>{if(wiz.i){wiz.i--;show()}else pick()};
  if(!s.f){screen(pct,`<div class="step"><h1>${s.t}</h1>${s.h}</div><button class="do" id="go">${s.b}</button>${nav}`);on("go",next);on("back",back);return}
