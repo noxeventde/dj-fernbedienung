@@ -111,7 +111,7 @@ input[type=text]{font:inherit;font-size:18px;width:100%;min-height:52px;border-r
 .auto button{flex:none;min-height:46px;border-radius:12px;background:#ffffff24;color:#fff;font-weight:600;font-size:14px;padding:4px 11px}.auto button:active{background:#ffffff47}.auto button:disabled{opacity:.5}
 .auto[hidden],.typing .auto{display:none}
 .start{background:var(--soft);border-radius:16px;padding:11px;margin:0 0 8px}.start strong{display:block;font-size:17px;line-height:22px;overflow-wrap:anywhere}.start small{display:block;color:var(--mute);font-size:14px;line-height:19px;margin:1px 0 9px}
-.start .pair{gap:8px}.start button{min-height:48px;border-radius:13px;background:var(--go);color:#fff;font-weight:600;font-size:16px;padding:6px 4px}.start button:active{background:var(--ink)}.start button:disabled{opacity:.55}
+.start .pair{gap:8px}.start .wide{width:100%}.start button{min-height:48px;border-radius:13px;background:var(--go);color:#fff;font-weight:600;font-size:16px;padding:6px 4px}.start button:active{background:var(--ink)}.start button:disabled{opacity:.55}
 .extra{flex:none;max-height:32%;overflow-y:auto}
 .typing .gain,.typing .deck .key.txt,.typing .extra{display:none}.typing .deck .key,.typing .deck .key.go{min-height:48px}.typing .deck .key>span{flex-direction:row;gap:4px}.typing .deck .key svg{width:20px;height:20px}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}.key.hold i{transition:transform .7s linear!important}}
@@ -164,7 +164,7 @@ const tap=id=>api("tap/"+id,null,true);
 function banner(){let b=document.getElementById("off");if(b)b.hidden=online&&st.midi;
  if(b)b.textContent=online?"Der Mac kann keine Signale an Serato senden. Bitte den Mac neu starten.":"Keine Verbindung zum Mac. Bitte prüfen, ob das WLAN stimmt und die Fernbedienung auf dem Mac läuft."}
 async function poll(){
- try{const n=await api("state");if(st.version&&n.version!==st.version&&view=="remote")return location.reload();const chg=JSON.stringify([n.ready,n.names])!==JSON.stringify([st.ready,st.names]);const keep=st.values;st=n;if(Date.now()-busy<6000)st.values=keep;online=true;
+ try{const n=await api("state");if(st.version&&n.version!==st.version&&view=="remote")return location.reload();const chg=JSON.stringify([n.ready,n.names,n.live])!==JSON.stringify([st.ready,st.names,st.live]);const keep=st.values;st=n;if(Date.now()-busy<6000)st.values=keep;online=true;
   if(!view){if(Object.values(st.ready).some(Boolean)){await libInit();if(!view)remote()}else welcome()}else if(view=="remote"&&chg)remote();else if(view=="remote")syncGain();syncDecks()}
  catch(e){if(e===401){view="x";app.innerHTML='<div class="step"><h1>Bitte neu verbinden</h1><p>Dieser Link ist nicht mehr gültig. Bitte den QR-Code auf dem Mac noch einmal scannen.</p></div>';return}
   online=false;if(!view){view="wait";app.innerHTML='<p id="off" class="off" role="status"></p>'}}
@@ -188,14 +188,14 @@ const deck=(c,n,name)=>{const a="play"+c,b="pause"+c;
 const nextSong=()=>{const k=key1("listUp","",ICON.up+"Hoch","Titelliste hoch")+key1("listDown","",ICON.down+"Runter","Titelliste runter")+key1("loadL","load","Links laden","Titel auf das linke Deck laden")+key1("loadR","load","Rechts laden","Titel auf das rechte Deck laden");
  return k&&`<section class="next"><h2>Nächstes Lied</h2><div class="pair">${k}</div></section>`};
 // Zeigt, welches Deck läuft und welches frei ist. Die Angabe kommt von Serato, gilt also auch bei Bedienung am Pult.
-const SIDE={L:"linken",R:"rechten"};
+const SIDE={L:"Links",R:"Rechts"};
 const runs=c=>!!(st.known&&st.decks&&st.decks[c].on);
 function syncDecks(){
  if(view!="remote")return;
  for(const c of "LR"){const d=document.getElementById("deck"+c);if(!d)continue;
-  const on=runs(c),t=st.known?(on?"Spielt":"Frei"):"",s=document.querySelector("#stat"+c+">span:last-child"),n=st.decks&&st.decks[c].title,o=document.getElementById("on"+c);
+  const on=runs(c),t=st.known?(on?"Spielt":st.decks[c].over?"Zu Ende":"Frei"):"",s=document.querySelector("#stat"+c+">span:last-child"),n=st.decks&&(st.decks[c].title||(st.live&&lib.last[c]?SIDE[c]:"")),o=document.getElementById("on"+c);
   d.classList.toggle("runs",on);app.classList.toggle("run"+c,on);if(s.textContent!=t)s.textContent=t;
-  if(n&&o.textContent!=n){o.textContent=n;lib.last[c]=n}}
+  if(n&&o.textContent!=n){o.textContent=n;lib.last[c]=st.decks[c].title}}
  const a=st.auto,b=document.getElementById("auto");if(!b)return;
  b.hidden=!(a&&a.on);
  if(a&&a.on){const nx=a.next&&a.next.title;
@@ -216,7 +216,10 @@ function libList(){
  const box=document.getElementById("list");if(!box)return;
  document.getElementById("libback").hidden=!lib.crate&&!lib.q;
  const err=lib.err?`<p class="msg bad">${esc(lib.err)}</p>`:"";
- if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
+ if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+(st.live?`<div class="start"><strong>Spotify-Playlist</strong><small>Am Mac in Serato die Playlist öffnen, das erste Lied anklicken und unten links Autoplay einschalten.</small><button class="wide" data-open>Markiertes Lied starten</button></div>`:"")+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
+  box.querySelectorAll("[data-open]").forEach(b=>b.onclick=async()=>{b.disabled=true;const t=b.textContent;b.textContent="Startet …";
+   try{await api("auto/open",null,true,15000);lib.err=""}catch(e){lib.err=e===425?"Es läuft gerade Musik. Bitte erst auf Pause tippen.":e===422?"Es ließ sich nichts starten. Ist in Serato ein Lied markiert?":WHY[503];online=typeof e=="number"||e.name=="AbortError"}
+   b.disabled=false;b.textContent=t;await poll();libList()});
   box.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{lib.crate=lib.crates[b.dataset.c];lib.err="";libLoad(true)});return}
  box.innerHTML=err+(lib.crate?(lib.songs.length?`<div class="start"><strong>${esc(lib.crate.name)}</strong><small>${lib.songs.length==1?"1 Lied":lib.songs.length+" Lieder"}. Autoplay spielt den ganzen Ordner.</small><div class="pair"><button data-auto="0">Autoplay</button><button data-auto="1">Zufällig</button></div></div>`:`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`):"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
  box.querySelectorAll("[data-auto]").forEach(b=>b.onclick=async()=>{const all=box.querySelectorAll("[data-auto]");all.forEach(x=>x.disabled=true);const ok=await autoDo("start",{crate:lib.crate.file,mix:b.dataset.auto=="1"});all.forEach(x=>x.disabled=false);if(!ok){lib.err="Autoplay ließ sich nicht starten. Bitte noch einmal versuchen.";libList()}});

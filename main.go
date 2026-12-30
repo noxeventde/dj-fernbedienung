@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version  = "1.5"
+	version  = "1.6"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
@@ -299,6 +299,7 @@ func serve() {
 	go s.runGain()
 	if s.midi != nil {
 		go s.runAuto()
+		go s.runLamps()
 	}
 	if _, err := os.Stat(filepath.Join(s.lib.dir, "database V2")); err == nil {
 		go askAccess()

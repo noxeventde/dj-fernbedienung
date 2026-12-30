@@ -14,6 +14,8 @@ import (
 // Was auf einem Deck passiert. Serato meldet über MIDI, ob es läuft; das stimmt auch bei Bedienung am Pult.
 type deckState struct {
 	on    bool
+	lit   time.Time     // Lämpchen ist an seit; Serato lässt es bei angehaltenem Lied blinken
+	put   time.Time     // zuletzt von hier aus geladen
 	since time.Time     // läuft seit
 	acc   time.Duration // davor schon gespielt
 	len   time.Duration // 0 = unbekannt
@@ -27,6 +29,9 @@ func (d *deckState) played() time.Duration {
 	}
 	return d.acc
 }
+
+// Serato lässt ein Deck nach dem Liedende leer weiterlaufen und meldet das nicht.
+func (d *deckState) over() bool { return d.on && d.len > 0 && d.played() >= d.len }
 
 func (d *deckState) set(on bool) {
 	if on && !d.on {
@@ -76,10 +81,35 @@ func (s *server) midiIn(b []byte) {
 			for _, c := range []string{"L", "R"} {
 				if n == notes["play"+c] {
 					s.live = true
-					s.decks[c].set(k == 0x90 && v > 0)
+					d := s.decks[c]
+					if k == 0x80 || v == 0 {
+						d.lit = time.Time{}
+						d.set(false)
+					} else if d.lit.IsZero() {
+						d.lit = time.Now()
+					}
+				}
+				// Am Pult oder von Serato selbst geladen: Titel und Länge sind dann unbekannt.
+				if n == notes["load"+c] && k == 0x90 && v > 0 && time.Since(s.decks[c].put) > 4*time.Second {
+					d := s.decks[c]
+					d.title, d.art, d.len, d.acc, d.since = "", "", 0, 0, time.Now()
 				}
 			}
 		}
+	}
+}
+
+// Dauerlicht heißt „läuft“, Blinken (alle 0,25 s) heißt „angehalten“.
+func (s *server) runLamps() {
+	for range time.Tick(50 * time.Millisecond) {
+		s.mu.Lock()
+		for _, d := range s.decks {
+			if !d.on && !d.lit.IsZero() && time.Since(d.lit) > 400*time.Millisecond {
+				d.set(true)
+				d.since = d.lit
+			}
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -114,20 +144,28 @@ func (s *server) put(sg song, side string) error {
 	s.typing.Lock()
 	defer s.typing.Unlock()
 	s.mu.Lock()
-	busy := s.live && s.decks[side].on
+	busy, over := s.live && s.decks[side].on, s.decks[side].over()
 	s.mu.Unlock()
+	if over { // Lied ist vorbei, Deck läuft leer: anhalten, sonst sperrt Serato das Laden
+		s.pause(side)
+		time.Sleep(200 * time.Millisecond)
+		busy = false
+	}
 	if busy {
 		return errBusy
 	}
 	if err := seratoSearch(sg.query()); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	d := s.decks[side]
+	d.put = time.Now()
+	s.mu.Unlock()
 	if s.note("load"+side) != nil {
 		return errMIDI
 	}
 	s.resetGain(side)
 	s.mu.Lock()
-	d := s.decks[side]
 	d.acc, d.since, d.len, d.title, d.art = 0, time.Now(), sg.duration(), sg.Title, sg.Artist
 	if !s.live {
 		d.on = false
@@ -146,6 +184,7 @@ type autoplay struct {
 	pos   int
 	mix   bool
 	cur   string // Deck, das gerade führt
+	begun bool   // es lief schon etwas
 	ready bool   // auf dem anderen Deck liegt das nächste Lied
 	next  song
 	skip  bool
@@ -231,6 +270,9 @@ func (s *server) autoStep() {
 	case r.on:
 		a.cur = "R"
 	}
+	if l.on || r.on {
+		a.begun = true
+	}
 	if a.cur != was && was != "" {
 		a.ready = false
 	}
@@ -257,7 +299,7 @@ func (s *server) autoStep() {
 			log.Print("Autoplay: ", err)
 			a.pos--
 			a.err, a.wait = code(err), time.Now().Add(4*time.Second)
-			if a.fails++; was == "" && !cur.on && a.fails > 1 {
+			if a.fails++; !a.begun && a.fails > 1 {
 				a.on = false
 			}
 		} else if a.on && s.auto == a {
@@ -268,7 +310,7 @@ func (s *server) autoStep() {
 		return
 	}
 	left := cur.len - cur.played()
-	ended := !cur.on && (cur.len == 0 || left < 4*time.Second || was == "")
+	ended := !cur.on && (cur.len == 0 || left < 4*time.Second || !a.begun)
 	a.held = !cur.on && !ended
 	due := ended || (cur.on && cur.len > 0 && left <= a.lap) || a.skip
 	if !due || !free {
@@ -332,6 +374,44 @@ func (s *server) autoCmd(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.auto = &autoplay{on: true, name: n[len(n)-1], queue: q, mix: in.Mix, lap: time.Duration(in.Lap * float64(time.Second))}
 		s.mu.Unlock()
+	case "open": // Lied, das in Serato gerade markiert ist, laden und starten; danach macht Serato weiter
+		if s.midi == nil {
+			http.Error(w, s.midiErr, 503)
+			return
+		}
+		s.mu.Lock()
+		busy, side := false, "L"
+		for _, c := range []string{"L", "R"} {
+			busy = busy || s.decks[c].on && !s.decks[c].over()
+		}
+		if s.decks["L"].on {
+			side = "R"
+		}
+		s.mu.Unlock()
+		if busy {
+			http.Error(w, "Es läuft gerade Musik", 425)
+			return
+		}
+		s.typing.Lock()
+		defer s.typing.Unlock()
+		s.mu.Lock()
+		if s.auto != nil {
+			s.auto.on = false
+		}
+		d := s.decks[side]
+		d.put, d.title, d.art, d.len, d.acc = time.Now(), "", "", 0, 0
+		s.mu.Unlock()
+		s.note("load" + side)
+		s.resetGain(side)
+		time.Sleep(1200 * time.Millisecond)
+		ok := false
+		for i := 0; i < 4 && !ok; i++ { // Spotify braucht manchmal länger
+			ok = s.play(side)
+		}
+		if !ok {
+			http.Error(w, "Es ließ sich nichts starten", 422)
+			return
+		}
 	case "stop":
 		s.mu.Lock()
 		if s.auto != nil {
@@ -369,10 +449,7 @@ func (s *server) wish(sg song, side string) {
 func (s *server) autoState() map[string]any {
 	d := map[string]any{}
 	for c, x := range s.decks {
-		if !s.live && x.on && x.len > 0 && x.played() >= x.len {
-			x.set(false) // ohne Rückmeldung: Lied ist rechnerisch zu Ende
-		}
-		d[c] = map[string]any{"on": x.on, "title": x.title}
+		d[c] = map[string]any{"on": x.on && !x.over(), "over": x.over(), "title": x.title}
 	}
 	out := map[string]any{"decks": d, "known": s.live || s.guess, "live": s.live}
 	if a := s.auto; a != nil {
