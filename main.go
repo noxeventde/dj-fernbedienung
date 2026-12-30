@@ -25,13 +25,16 @@ import (
 )
 
 const (
-	version  = "1.6"
+	version  = "1.7"
 	appName  = "DJ Fernbedienung"
 	basePort = 8765
 )
 
 //go:embed phone.html
 var phoneHTML []byte
+
+//go:embed icon.png
+var iconPNG []byte
 
 //go:embed mac.html
 var macHTML []byte
@@ -88,6 +91,7 @@ type server struct {
 	guess     bool           // sonst: aus den Tasten am Handy geschlossen
 	heard     map[string]int // letzte Rückmeldungen, zur Diagnose
 	auto      *autoplay
+	spot      string // laufende Spotify-Playlist
 }
 
 // Serato stellt die Lautstärke beim Laden selbst ein (Auto-Gain) und meldet sie nicht zurück.
@@ -221,6 +225,10 @@ func main() {
 		serve()
 		return
 	}
+	if len(os.Args) > 2 && os.Args[1] == "fenster" { // zur Prüfung: Lage eines Fensters
+		fmt.Println(windowOf(os.Args[2]))
+		return
+	}
 	launch()
 }
 
@@ -308,6 +316,13 @@ func serve() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, appName+" "+version) })
 	mux.HandleFunc("GET /{$}", local(func(w http.ResponseWriter, r *http.Request) { page(w, macHTML) }))
+	icon := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(iconPNG)
+	}
+	mux.HandleFunc("GET /icon.png", icon)
+	mux.HandleFunc("GET /apple-touch-icon.png", icon)
+	mux.HandleFunc("GET /favicon.ico", icon)
 	mux.HandleFunc("GET /local/state", local(s.localState))
 	mux.HandleFunc("GET /local/qr.png", local(s.qr))
 	mux.HandleFunc("POST /local/quit", local(func(w http.ResponseWriter, r *http.Request) {
@@ -322,6 +337,7 @@ func serve() {
 	mux.HandleFunc("GET /api/search", s.auth(s.search))
 	mux.HandleFunc("GET /api/crates", s.auth(s.listCrates))
 	mux.HandleFunc("POST /api/song/{id}/{side}", s.auth(s.loadSong))
+	mux.HandleFunc("POST /api/spot/{do}", s.auth(s.spotCmd))
 	mux.HandleFunc("POST /api/auto/{do}", s.auth(s.autoCmd))
 	mux.HandleFunc("POST /api/gain/{id}", s.auth(s.setGain))
 	mux.HandleFunc("POST /api/teach/{id}", s.auth(s.teach))

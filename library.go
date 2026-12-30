@@ -241,7 +241,7 @@ func (s *server) listCrates(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keine Serato-Bibliothek gefunden", 404)
 		return
 	}
-	reply(w, map[string]any{"crates": s.lib.crates(), "count": len(s.lib.songs)})
+	reply(w, map[string]any{"crates": s.lib.crates(), "count": len(s.lib.songs), "spotify": s.spotNames()})
 }
 
 var (
@@ -299,5 +299,6 @@ func (s *server) loadSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.wish(sg, side)
+	go s.spotBack()
 	w.WriteHeader(204)
 }

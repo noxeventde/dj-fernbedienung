@@ -372,46 +372,9 @@ func (s *server) autoCmd(w http.ResponseWriter, r *http.Request) {
 		}
 		n := strings.Split(in.Crate, "%%")
 		s.mu.Lock()
+		s.spot = ""
 		s.auto = &autoplay{on: true, name: n[len(n)-1], queue: q, mix: in.Mix, lap: time.Duration(in.Lap * float64(time.Second))}
 		s.mu.Unlock()
-	case "open": // Lied, das in Serato gerade markiert ist, laden und starten; danach macht Serato weiter
-		if s.midi == nil {
-			http.Error(w, s.midiErr, 503)
-			return
-		}
-		s.mu.Lock()
-		busy, side := false, "L"
-		for _, c := range []string{"L", "R"} {
-			busy = busy || s.decks[c].on && !s.decks[c].over()
-		}
-		if s.decks["L"].on {
-			side = "R"
-		}
-		s.mu.Unlock()
-		if busy {
-			http.Error(w, "Es läuft gerade Musik", 425)
-			return
-		}
-		s.typing.Lock()
-		defer s.typing.Unlock()
-		s.mu.Lock()
-		if s.auto != nil {
-			s.auto.on = false
-		}
-		d := s.decks[side]
-		d.put, d.title, d.art, d.len, d.acc = time.Now(), "", "", 0, 0
-		s.mu.Unlock()
-		s.note("load" + side)
-		s.resetGain(side)
-		time.Sleep(1200 * time.Millisecond)
-		ok := false
-		for i := 0; i < 4 && !ok; i++ { // Spotify braucht manchmal länger
-			ok = s.play(side)
-		}
-		if !ok {
-			http.Error(w, "Es ließ sich nichts starten", 422)
-			return
-		}
 	case "stop":
 		s.mu.Lock()
 		if s.auto != nil {
@@ -452,7 +415,9 @@ func (s *server) autoState() map[string]any {
 		d[c] = map[string]any{"on": x.on && !x.over(), "over": x.over(), "title": x.title}
 	}
 	out := map[string]any{"decks": d, "known": s.live || s.guess, "live": s.live}
-	if a := s.auto; a != nil {
+	if s.spot != "" {
+		out["auto"] = map[string]any{"on": true, "name": s.spot, "spot": true}
+	} else if a := s.auto; a != nil {
 		m := map[string]any{"on": a.on, "name": a.name, "count": len(a.queue), "held": a.held, "err": a.err, "skip": a.skip}
 		if a.ready {
 			m["next"] = a.next

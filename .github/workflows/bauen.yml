@@ -42,7 +42,9 @@ jobs:
           open(d + '/../database V2', 'wb').write(t('Users/x/a.mp3', 'Männer', 'Herbert Grönemeyer') + t('Users/x/b.mp3', 'Hells Bells', 'AC/DC'))
           open(d + '/Party%%Rock.crate', 'wb').write(f(b'otrk', f(b'ptrk', u('Users/x/b.mp3'))))
           PY
-          open -a Finder; sleep 1
+          open "$HOME"; sleep 2
+          "probe/DJ Fernbedienung.app/Contents/MacOS/dj-fernbedienung" fenster Finder
+          ! "probe/DJ Fernbedienung.app/Contents/MacOS/dj-fernbedienung" fenster Finder | grep -q '^\[0 0 0 0\]'
           lsappinfo info -only bundleid "$(lsappinfo front)"
           echo "gefunden: $(lsappinfo find bundleid=com.apple.finder) / fehlt: $(lsappinfo find bundleid=com.serato.seratodj)"
           test -n "$(lsappinfo find bundleid=com.apple.finder)"

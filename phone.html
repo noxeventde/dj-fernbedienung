@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DJ Fernbedienung"><meta name="theme-color" content="#f3f4f2">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <title>DJ Fernbedienung</title>
 <style>
 :root{--bg:#f3f4f2;--card:#fff;--ink:#17201c;--mute:#5a655f;--line:#dfe3e0;--go:#0a7a5a;--soft:#e1f0ea;--bad:#b42318}
@@ -200,26 +201,30 @@ function syncDecks(){
  b.hidden=!(a&&a.on);
  if(a&&a.on){const nx=a.next&&a.next.title;
   document.getElementById("autoname").textContent="Autoplay läuft: "+a.name;
-  document.getElementById("autonext").textContent=a.err?AUTOERR[a.err]||"Das nächste Lied lädt nicht. Neuer Versuch läuft …":a.held?"Angehalten. Weiter mit Play":nx?"Danach: "+nx:"Nächstes Lied wird geladen …";
-  document.getElementById("autoskip").disabled=!nx||a.skip}
+  document.getElementById("autonext").textContent=a.err?AUTOERR[a.err]||"Das nächste Lied lädt nicht. Neuer Versuch läuft …":a.spot?"Spotify-Playlist":a.held?"Angehalten. Weiter mit Play":nx?"Danach: "+nx:"Nächstes Lied wird geladen …";
+  document.getElementById("autoskip").disabled=!a.spot&&(!nx||a.skip)}
  else if(a&&a.err&&a.err!==autoSaid){autoSaid=a.err;lib.err=WHY[a.err]||WHY[503];libList()}
 }
 let autoSaid=0;
 const AUTOERR={409:"Serato ist nicht geöffnet",428:"Laden am Mac noch nicht erlaubt",423:"Bitte Serato am Mac nach vorne holen"};
 async function autoDo(what,body){try{await api("auto/"+what,body,true);lib.err="";autoSaid=0;await poll();return true}catch(e){online=typeof e=="number";banner();return false}}
+async function spotDo(w){try{await api("spot/"+w,{},true,30000);lib.err=""}catch(e){lib.err="Das hat nicht geklappt. Bitte noch einmal versuchen.";libList()}poll()}
 const autoBar='<section class="auto" id="auto" aria-label="Autoplay" hidden><div aria-live="polite"><strong id="autoname"></strong><small id="autonext"></small></div><button id="autoskip">Nächstes</button><button id="autostop">Beenden</button></section>';
 // Bibliothek: suchen oder Ordner öffnen, dann direkt auf eine Seite laden.
-const lib={on:false,q:"",crate:null,crates:[],songs:[],more:false,last:{},n:0,busy:false,err:""};
-async function libInit(){try{const r=await api("crates");lib.crates=r.crates;lib.count=r.count;lib.on=true}catch(e){lib.on=false}}
+const lib={on:false,spot:[],list:null,q:"",crate:null,crates:[],songs:[],more:false,last:{},n:0,busy:false,err:""};
+async function libInit(){try{const r=await api("crates");lib.crates=r.crates;lib.count=r.count;lib.spot=r.spotify||[];lib.on=true}catch(e){lib.on=false}}
 const libBox=()=>lib.on?`<section class="lib" id="lib" aria-label="Lieder"><div class="find"><button id="libback" hidden>Zurück</button><input id="q" type="search" enterkeyhint="search" placeholder="Lied oder Interpret suchen" aria-label="Lied oder Interpret suchen" autocomplete="off" autocorrect="off" spellcheck="false"><button id="set" aria-label="Tasten einrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div><div id="list" aria-live="polite"></div></section>`:"";
 function libList(){
  const box=document.getElementById("list");if(!box)return;
- document.getElementById("libback").hidden=!lib.crate&&!lib.q;
+ document.getElementById("libback").hidden=!lib.crate&&!lib.q&&!lib.list;
  const err=lib.err?`<p class="msg bad">${esc(lib.err)}</p>`:"";
- if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+(st.live?`<div class="start"><strong>Spotify-Playlist</strong><small>Am Mac in Serato die Playlist öffnen, das erste Lied anklicken und unten links Autoplay einschalten.</small><button class="wide" data-open>Markiertes Lied starten</button></div>`:"")+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
-  box.querySelectorAll("[data-open]").forEach(b=>b.onclick=async()=>{b.disabled=true;const t=b.textContent;b.textContent="Startet …";
-   try{await api("auto/open",null,true,15000);lib.err=""}catch(e){lib.err=e===425?"Es läuft gerade Musik. Bitte erst auf Pause tippen.":e===422?"Es ließ sich nichts starten. Ist in Serato ein Lied markiert?":WHY[503];online=typeof e=="number"||e.name=="AbortError"}
-   b.disabled=false;b.textContent=t;await poll();libList()});
+ if(lib.list&&!lib.q.trim()&&!lib.crate){
+  box.innerHTML=err+`<div class="start"><strong>${esc(lib.list)}</strong><small>Spotify-Playlist. Startet beim ersten Lied.</small><button class="wide" id="spotgo">Autoplay starten</button></div>`;
+  on("spotgo",async()=>{const b=document.getElementById("spotgo");b.disabled=true;b.textContent="Startet …";
+   try{await api("spot/open",{name:lib.list},true,30000);lib.err=""}catch(e){lib.err=e===422||e===404?"Die Playlist ließ sich nicht starten. Bitte noch einmal versuchen.":WHY[e]||"Das hat nicht geklappt. Bitte noch einmal versuchen.";online=typeof e=="number"||e.name=="AbortError"}
+   await poll();libList()});return}
+ if(!lib.q.trim()&&!lib.crate){box.innerHTML=err+`<p class="msg">${lib.count.toLocaleString("de-DE")} Lieder. Oben suchen oder einen Ordner öffnen.</p>`+(lib.spot.length?`<h2>Spotify-Playlists</h2>`+lib.spot.map((n,i)=>`<button class="folder" data-p="${i}">${esc(n)}</button>`).join("")+"<h2>Ordner</h2>":"")+lib.crates.map((c,i)=>`<button class="folder" data-c="${i}">${esc(c.name)}</button>`).join("");
+  box.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{lib.list=lib.spot[b.dataset.p];lib.err="";libList();box.scrollTop=0});
   box.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{lib.crate=lib.crates[b.dataset.c];lib.err="";libLoad(true)});return}
  box.innerHTML=err+(lib.crate?(lib.songs.length?`<div class="start"><strong>${esc(lib.crate.name)}</strong><small>${lib.songs.length==1?"1 Lied":lib.songs.length+" Lieder"}. Autoplay spielt den ganzen Ordner.</small><div class="pair"><button data-auto="0">Autoplay</button><button data-auto="1">Zufällig</button></div></div>`:`<p class="msg"><strong>${esc(lib.crate.name)}</strong></p>`):"")+(lib.songs.length?lib.songs.map((s,i)=>`<div class="song"><div><strong>${esc(s.title)}</strong><small>${esc([s.artist,s.len].filter(Boolean).join(" · "))}</small></div><button data-s="${i}" data-d="L" aria-label="${esc(s.title)} links laden">Links</button><button data-s="${i}" data-d="R" aria-label="${esc(s.title)} rechts laden">Rechts</button></div>`).join("")+(lib.more?'<p class="msg">Es gibt noch mehr Treffer. Bitte genauer suchen, zum Beispiel mit dem Interpreten.</p>':""):`<p class="msg">${lib.crate?"In diesem Ordner liegen keine Lieder vom Mac.":"Nichts gefunden. Bitte die Schreibweise prüfen."}</p>`);
  box.querySelectorAll("[data-auto]").forEach(b=>b.onclick=async()=>{const all=box.querySelectorAll("[data-auto]");all.forEach(x=>x.disabled=true);const ok=await autoDo("start",{crate:lib.crate.file,mix:b.dataset.auto=="1"});all.forEach(x=>x.disabled=false);if(!ok){lib.err="Autoplay ließ sich nicht starten. Bitte noch einmal versuchen.";libList()}});
@@ -242,7 +247,7 @@ function wireLib(){
  i.oninput=()=>{lib.q=i.value;lib.crate=null;lib.err="";clearTimeout(t);t=setTimeout(libLoad,180)};
  i.onfocus=()=>{app.classList.add("typing");setTimeout(fit,60)};i.onblur=()=>{app.classList.remove("typing");setTimeout(fit,60)};
  i.onkeydown=e=>{if(e.key=="Enter")i.blur()};document.getElementById("list").onpointerdown=()=>i.blur();
- document.getElementById("libback").onclick=()=>{lib.crate=null;lib.q=i.value="";lib.err="";libLoad(true)};
+ document.getElementById("libback").onclick=()=>{lib.crate=lib.list=null;lib.q=i.value="";lib.err="";libLoad(true)};
  libList();
 }
 const slider=f=>{const c=f.id=="cross";return `<div class="fader ${c?"wide":""}" data-fader="${f.id}"><div class="top"><span>${c?"Links":f.n}</span><span>${c?"Rechts":'<output></output>'}</span></div>
@@ -289,7 +294,7 @@ function remote(){
  const decks=`<div class="pair decks">${deck("L",1,"Links")}${deck("R",2,"Rechts")}</div>`;
  const extra=GROUPS.filter(g=>!["Play und Pause","Nächstes Lied","Gesang ein und aus"].includes(g)).map(g=>{const k=F.filter(f=>f.g==g&&st.ready[f.id]);return k.length?`<h2>${g}</h2><div class="pair">`+k.map(f=>f.cc?slider(f):`<button class="key" data-id="${f.id}"><i></i><span>${esc(label(f))}</span></button>`).join("")+"</div>":""}).join("");
  app.innerHTML=lib.on?off+decks+(extra&&`<div class="extra">${extra}</div>`)+autoBar+libBox():'<header><h1>DJ Fernbedienung</h1><button class="link" id="set">Einrichten</button></header>'+off+decks+nextSong()+extra;
- document.getElementById("set").onclick=()=>pick();on("autoskip",()=>{document.getElementById("autoskip").disabled=true;autoDo("next")});on("autostop",()=>autoDo("stop"));
+ document.getElementById("set").onclick=()=>pick();on("autoskip",()=>{document.getElementById("autoskip").disabled=true;st.auto&&st.auto.spot?spotDo("next"):autoDo("next")});on("autostop",()=>st.auto&&st.auto.spot?spotDo("stop"):autoDo("stop"));
  app.classList.toggle("live",lib.on);fit();wireLib();
  app.querySelectorAll("[data-fader]").forEach(wireFader);
  app.querySelectorAll("[data-gain]").forEach(wireGain);
